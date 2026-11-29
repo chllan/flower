@@ -51,7 +51,15 @@
   const ownerDetails = document.createElement('p');
   ownerDetails.className = 'flower-owner-details';
   dialog.insertBefore(ownerDetails, close);
-  dialog.append(change, form);
+  const addFriend = make('button', '新增／更新好友');
+  addFriend.type = 'button';
+  const friendForm = $('card-friend-template').content.firstElementChild.cloneNode(true);
+  const cardFriend = friendForm.elements.namedItem('friend');
+  const newCardFriend = friendForm.elements.namedItem('newFriend');
+  const friendStatus = friendForm.querySelector('[role="status"]');
+  const friendSave = friendForm.querySelector('button[type="submit"]');
+  let savingFriend = false;
+  dialog.append(addFriend, friendForm, change, form);
   const updateCardGradeSelection = initializeGradeButtons(cardGrade.id);
 
   const customFolder = 'flower-card-images';
@@ -103,10 +111,61 @@
     }
   }
 
+  function updateCardFriendInput() {
+    newCardFriend.disabled = Boolean(cardFriend.value);
+    newCardFriend.parentElement.hidden = newCardFriend.disabled;
+  }
+
+  addFriend.onclick = () => {
+    if (!adminToken || savingFriend) return;
+    selectOptions(cardFriend, friends);
+    cardFriend.value = filter.value;
+    if (!cardFriend.value) cardFriend.value = '';
+    newCardFriend.value = '';
+    updateCardFriendInput();
+    friendStatus.textContent = '';
+    friendForm.hidden = false;
+    addFriend.hidden = true;
+    cardFriend.focus();
+  };
+  cardFriend.onchange = updateCardFriendInput;
+  friendForm.onsubmit = async event => {
+    event.preventDefault();
+    if (!adminToken || savingFriend) return;
+    const flower = canonical(selectedName);
+    const friend = exact(cardFriend.value || newCardFriend.value);
+    if (!friend) {
+      friendStatus.textContent = '請輸入新好友名稱。';
+      return;
+    }
+    if (flowers.get(flower)?.owners.has(friend)) {
+      friendStatus.textContent = '「' + friend + '」已收藏這朵花。';
+      return;
+    }
+    savingFriend = friendSave.disabled = close.disabled = change.disabled = true;
+    cardFriend.disabled = true;
+    newCardFriend.disabled = true;
+    friendStatus.textContent = '正在更新好友花冊…';
+    try {
+      await publishRecords([{friend, flower}]);
+      load();
+      selectOptions(cardFriend, friends);
+      cardFriend.value = friend;
+      newCardFriend.value = '';
+      ownerDetails.textContent = '擁有者：' + [...flowers.get(canonical(flower)).owners].join('、');
+      friendStatus.textContent = '已把「' + flower + '」加到「' + friend + '」的花冊。';
+    } catch (error) {
+      friendStatus.textContent = error.message || '儲存失敗，請重試。';
+    } finally {
+      savingFriend = friendSave.disabled = close.disabled = change.disabled = cardFriend.disabled = false;
+      updateCardFriendInput();
+    }
+  };
+
   function openEditor(name) {
     if (!adminToken) return;
     form.reset();
-    ownerDetails.hidden = true;
+    ownerDetails.hidden = addFriend.hidden = friendForm.hidden = true;
     cancel.textContent = '取消';
     decodeVersion++;
     source = null;
@@ -202,7 +261,7 @@
   document.getElementById('gallery-upload').onclick = () => openEditor('');
   cancel.onclick = () => dialog.close();
   dialog.addEventListener('cancel', event => {
-    if (publishing) event.preventDefault();
+    if (publishing || savingFriend) event.preventDefault();
   });
   dialog.addEventListener('close', () => {
     decodeVersion++;
@@ -313,6 +372,8 @@
       const owners = [...(flowers.get(name)?.owners || [])];
       ownerDetails.textContent = owners.length ? '擁有者：' + owners.join('、') : '目前無人收藏';
       ownerDetails.hidden = false;
+      friendForm.hidden = true;
+      addFriend.hidden = !adminToken;
       change.hidden = !adminToken;
       if (src) fullImage.src = thumbnail.src;
       fullImage.alt = name + '的遊戲花圖';
@@ -455,6 +516,7 @@
   search.oninput = grade.onchange = () => { page = 1; grid.scrollTop = 0; renderGallery(); };
   document.addEventListener('flower-admin-updated', () => {
     change.hidden = !adminToken;
+    if (!adminToken) addFriend.hidden = friendForm.hidden = true;
     if (!adminToken && dialog.open && !form.hidden && !publishing) dialog.close();
   });
   prev.onclick = () => { page--; renderGallery(); grid.scrollTop = 0; };

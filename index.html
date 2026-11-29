@@ -5,7 +5,7 @@
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
 <link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=card-grade-colors-20"></script>
-<script defer src="./flower-cards.js?v=card-grade-colors-20"></script>
+<script defer src="./flower-cards.js?v=card-friends-21"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -147,6 +147,14 @@ nav{flex-wrap:wrap}
       <div class="actions"><button type="button" id="back">返回上傳</button><button class="primary" type="button" id="save">確認並儲存</button></div>
     </section>
   </section>
+  <template id="card-friend-template">
+    <form hidden>
+      <label>好友 <select name="friend"><option value="">新增好友</option></select></label>
+      <label>新好友名稱 <input name="newFriend" maxlength="80" required></label>
+      <p role="status"></p>
+      <button type="submit">加到好友花冊</button>
+    </form>
+  </template>
   <template id="card-edit-template">
     <form id="card-edit" hidden>
       <label>花名 <input id="card-edit-name" maxlength="80" required></label>
