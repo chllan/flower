@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
-<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=card-grades-19"></script>
-<script defer src="./flower-cards.js?v=card-grades-19"></script>
+<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=card-grade-colors-20"></script>
+<script defer src="./flower-cards.js?v=card-grade-colors-20"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -150,7 +150,11 @@ nav{flex-wrap:wrap}
   <template id="card-edit-template">
     <form id="card-edit" hidden>
       <label>花名 <input id="card-edit-name" maxlength="80" required></label>
-      <label>品級 <select id="card-edit-grade"><option value="">未分類</option><option>仙品</option><option>華品</option><option>珍品</option><option value="普通">普品</option><option>凡品</option></select></label>
+      <div class="grade-filter">
+        <span id="card-edit-grade-label">品級</span>
+        <select id="card-edit-grade" aria-labelledby="card-edit-grade-label"><option>仙品</option><option>華品</option><option>珍品</option><option value="普通">普品</option><option>凡品</option><option value="ungraded" selected>未分類</option></select>
+        <div class="grade-options" role="group" aria-labelledby="card-edit-grade-label" hidden></div>
+      </div>
       <label>選擇截圖 <input id="card-edit-file" type="file" accept="image/*"></label>
       <div id="card-crop-controls" hidden>
         <label>裁切位置

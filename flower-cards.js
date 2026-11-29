@@ -52,6 +52,7 @@
   ownerDetails.className = 'flower-owner-details';
   dialog.insertBefore(ownerDetails, close);
   dialog.append(change, form);
+  const updateCardGradeSelection = initializeGradeButtons(cardGrade.id);
 
   const customFolder = 'flower-card-images';
   const repositoryApi = 'https://api.github.com/repos/chllan/flower/contents/' + customFolder;
@@ -124,7 +125,9 @@
   function resetCardGrade() {
     const name = canonical(cardName.value);
     const grade = flowers.get(name)?.grade || '';
-    cardGrade.value = grade === '普品' ? '普通' : grade;
+    cardGrade.value = grade === '普品' ? '普通' : (grade || 'ungraded');
+    if (!cardGrade.value) cardGrade.value = 'ungraded';
+    updateCardGradeSelection();
     submit.disabled = !source && !cards.has(name);
   }
 
@@ -242,7 +245,8 @@
     }
     publishing = submit.disabled = cancel.disabled = true;
     controls.inert = true;
-    file.disabled = cardGrade.disabled = cardName.disabled = true;
+    file.disabled = cardName.disabled = true;
+    cardGrade.parentElement.inert = true;
     status.textContent = '正在發布圖卡…';
     try {
       if (source) {
@@ -254,7 +258,7 @@
         source = null;
         load();
       }
-      await publishRecords([], {cardName:name, grade:cardGrade.value});
+      await publishRecords([], {cardName:name, grade:cardGrade.value === 'ungraded' ? '' : cardGrade.value});
       load();
       submit.disabled = true;
       cancel.textContent = '關閉';
@@ -264,7 +268,8 @@
       submit.disabled = false;
     } finally {
       publishing = cancel.disabled = false;
-      controls.inert = file.disabled = cardGrade.disabled = cardName.disabled = false;
+      controls.inert = file.disabled = cardName.disabled = false;
+      cardGrade.parentElement.inert = false;
     }
   };
 

@@ -80,6 +80,7 @@ function initializeGradeButtons(id) {
   updateSelection();
   select.hidden = true;
   group.hidden = false;
+  return updateSelection;
 }
 
 function merge(friend, names) {
