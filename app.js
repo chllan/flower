@@ -590,6 +590,8 @@ function saveRecords(records) {
   }
   localStorage.setItem(storageKey, JSON.stringify([...combined.values()]));
 }
+const customFlowerNames = new Set();
+
 function load(message = '') {
   friends = [];
   flowers = new Map();
@@ -603,6 +605,15 @@ function load(message = '') {
   for (const name of sharedData.flowerRenames.values()) {
     const corrected = flowerAlias(name);
     if (!flowers.has(corrected)) flowers.set(corrected, {grade:'', owners:new Set()});
+  }
+  for (const name of customFlowerNames) {
+    const corrected = flowerAlias(name);
+    if (!flowers.has(corrected)) flowers.set(corrected, {grade:'', owners:new Set()});
+  }
+  for (const [name, grade] of sharedData.flowerGrades) {
+    const corrected = flowerAlias(name);
+    if (!flowers.has(corrected)) flowers.set(corrected, {grade:'', owners:new Set()});
+    flowers.get(corrected).grade = grade;
   }
   try {
     for (const {friend,flower} of effectiveRecords(sharedData, readRecords())) merge(friend,[flower]);
@@ -716,7 +727,7 @@ $('admin-logout').onclick = () => {
 };
 
 const sharedApi = 'https://api.github.com/repos/chllan/flower/contents/flower-shared-data.json';
-const emptyShared = () => ({version:1, records:[], replacedFriends:[], flowerRenames:new Map()});
+const emptyShared = () => ({version:1, records:[], replacedFriends:[], flowerRenames:new Map(), flowerGrades:new Map()});
 let sharedData = emptyShared();
 const seedRecords = [
   ...seed.friends.map(friend => ({friend, flower:''})),
@@ -735,6 +746,7 @@ function applyFlowerRename(data, records, {oldName, newName}) {
   if (flowerAlias(oldName, data.flowerRenames) !== oldName ||
       (!Object.keys(seed.flowers).some(name => flowerAlias(name, data.flowerRenames) === oldName) &&
        !records.some(row => row.flower === oldName) &&
+       ![...data.flowerGrades.keys(), ...customFlowerNames].some(name => flowerAlias(name, data.flowerRenames) === oldName) &&
        ![...data.flowerRenames.values()].some(name => flowerAlias(name, data.flowerRenames) === oldName))) {
     throw new Error('原花名已變更，請重新查詢。');
   }
@@ -795,7 +807,14 @@ function parseShared(data) {
     throw new Error('共用花名的格式有誤。');
   }
   const flowerRenames = new Map(entries.map(pair => pair.map(exact)));
-  return {version:1, records:data.records, replacedFriends:replacedFriends.map(exact), flowerRenames};
+  const grades = data.flowerGrades ?? [];
+  if (!Array.isArray(grades) || grades.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
+      typeof pair[0] !== 'string' || !pair[0].trim() || pair[0].length > 80 ||
+      (pair[1] !== '' && !flowerGradeOrder.has(pair[1])))) {
+    throw new Error('共用花種品級的格式有誤。');
+  }
+  const flowerGrades = new Map(grades.map(([name, grade]) => [exact(name), grade === '普品' ? '普通' : grade]));
+  return {version:1, records:data.records, replacedFriends:replacedFriends.map(exact), flowerRenames, flowerGrades};
 }
 
 async function refreshShared() {
@@ -824,7 +843,7 @@ async function refreshShared() {
 }
 
 function serializeShared(data) {
-  return JSON.stringify({...data, flowerRenames:[...data.flowerRenames]});
+  return JSON.stringify({...data, flowerRenames:[...data.flowerRenames], flowerGrades:[...data.flowerGrades]});
 }
 function encodeShared(data) {
   const bytes = new TextEncoder().encode(serializeShared(data));
@@ -855,13 +874,21 @@ async function publishRecords(extra = [], edit) {
         throw new Error('無法讀取 GitHub 資料，請確認權杖和 repo 權限。');
       }
       const replacedFriends = new Set(remote.replacedFriends);
-      let records = effectiveRecords(remote, readRecords(), extra);
+      let records = edit?.cardName ? remote.records : effectiveRecords(remote, readRecords(), extra);
       const flowerRenames = edit?.oldName ? applyFlowerRename(remote, records, edit) : remote.flowerRenames;
       if (edit?.friend) {
         records = applyFriendEdit(records, replacedFriends,
           {...edit, flower:edit.flower && flowerAlias(edit.flower, flowerRenames)});
       }
-      const data = {version:1, records, replacedFriends:[...replacedFriends], flowerRenames};
+      const flowerGrades = new Map(remote.flowerGrades);
+      if (edit?.cardName) {
+        const name = flowerAlias(edit.cardName, flowerRenames);
+        for (const previousName of flowerGrades.keys()) {
+          if (flowerAlias(previousName, flowerRenames) === name) flowerGrades.delete(previousName);
+        }
+        flowerGrades.set(name, edit.grade);
+      }
+      const data = {version:1, records, replacedFriends:[...replacedFriends], flowerRenames, flowerGrades};
       if (edit?.oldName) data.records = effectiveRecords(data, []);
       const response = await fetch(sharedApi, {
         method:'PUT',

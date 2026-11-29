@@ -30,6 +30,8 @@
   const form = document.getElementById('card-edit-template').content.firstElementChild.cloneNode(true);
   const edit = id => form.querySelector('#card-' + id);
   const file = edit('edit-file');
+  const cardName = edit('edit-name');
+  const cardGrade = edit('edit-grade');
   const canvas = edit('crop-preview');
   const controls = edit('crop-controls');
   const position = edit('crop-position');
@@ -93,7 +95,8 @@
           src:'https://raw.githubusercontent.com/chllan/flower/main/' + customFolder + '/' + item.name + '?v=' + item.sha,
         });
       }
-      refreshCards();
+      for (const name of customCards.keys()) customFlowerNames.add(name);
+      load();
     } catch {
       // The bundled gallery remains available.
     }
@@ -109,13 +112,23 @@
     submit.disabled = true;
     controls.hidden = true;
     status.textContent = '';
-    edit('edit-name').value = name;
+    cardName.value = name;
+    resetCardGrade();
     title.textContent = '新增／更換圖卡';
     fullImage.hidden = true;
     change.hidden = close.hidden = true;
     form.hidden = false;
     if (!dialog.open) dialog.showModal();
   }
+
+  function resetCardGrade() {
+    const name = canonical(cardName.value);
+    const grade = flowers.get(name)?.grade || '';
+    cardGrade.value = grade === '普品' ? '普通' : grade;
+    submit.disabled = !source && !cards.has(name);
+  }
+
+  cardName.onchange = resetCardGrade;
 
   function drawCrop() {
     if (!source) return;
@@ -156,7 +169,10 @@
     submit.disabled = true;
     controls.hidden = true;
     status.textContent = '';
-    if (!imageFile) return;
+    if (!imageFile) {
+      submit.disabled = !cards.has(canonical(cardName.value));
+      return;
+    }
     const url = URL.createObjectURL(imageFile);
     try {
       const image = new Image();
@@ -216,8 +232,9 @@
 
   form.onsubmit = async event => {
     event.preventDefault();
-    if (!source || publishing || submit.disabled) return;
-    const name = canonical(edit('edit-name').value);
+    if (publishing || submit.disabled) return;
+    const name = canonical(cardName.value);
+    if (!source && !cards.has(name)) return;
     const token = adminToken;
     if (!name || !token) {
       status.textContent = '請填花名和 GitHub 更新權杖。';
@@ -225,23 +242,29 @@
     }
     publishing = submit.disabled = cancel.disabled = true;
     controls.inert = true;
-    file.disabled = true;
+    file.disabled = cardGrade.disabled = cardName.disabled = true;
     status.textContent = '正在發布圖卡…';
     try {
-      const src = canvas.toDataURL('image/png');
-      if (!src.startsWith('data:image/png;base64,')) throw new Error('這個瀏覽器無法輸出 PNG，請更新瀏覽器再試。');
-      await publishCard(name,src.split(',')[1],token);
-      customCards.set(name,{src});
-      refreshCards();
+      if (source) {
+        const src = canvas.toDataURL('image/png');
+        if (!src.startsWith('data:image/png;base64,')) throw new Error('這個瀏覽器無法輸出 PNG，請更新瀏覽器再試。');
+        await publishCard(name,src.split(',')[1],token);
+        customCards.set(name,{src});
+        customFlowerNames.add(name);
+        source = null;
+        load();
+      }
+      await publishRecords([], {cardName:name, grade:cardGrade.value});
+      load();
       submit.disabled = true;
       cancel.textContent = '關閉';
-      status.textContent = '已發布「' + name + '」的圖卡。';
+      status.textContent = '已發布「' + name + '」的圖卡與品級。';
     } catch (error) {
       status.textContent = error.message || '發布失敗，請再試一次。';
       submit.disabled = false;
     } finally {
       publishing = cancel.disabled = false;
-      controls.inert = file.disabled = false;
+      controls.inert = file.disabled = cardGrade.disabled = cardName.disabled = false;
     }
   };
 
@@ -395,7 +418,7 @@
     page = Math.min(page, lastPage);
     const visible = matches.slice((page - 1) * pageSize, page * pageSize);
     grid.replaceChildren(...visible.map(name => imageButton(name, cards.get(name), true)));
-    document.getElementById('gallery-count').textContent = matches.length ? matches.length + ' 張圖卡' : '沒有符合的圖卡。';
+    document.getElementById('gallery-count').textContent = matches.length ? matches.length + ' 張圖卡' : '沒有符合的圖卡與品級。';
     document.getElementById('gallery-page').textContent = page + ' / ' + lastPage;
     prev.disabled = page === 1;
     next.disabled = page === lastPage;
