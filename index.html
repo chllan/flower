@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
-<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=token-shortcut-17"></script>
+<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=token-text-18"></script>
 <script defer src="./flower-cards.js?v=two-rows-16"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
@@ -55,9 +55,12 @@ nav{flex-wrap:wrap}
   </div>
   <details id="admin-panel" style="margin:12px 0">
     <summary id="admin-panel-title">管理員登入</summary>
+    <label id="token-text-label" hidden>用替代文字輸入權杖
+      <textarea id="token-text" rows="1" autocorrect="on" autocapitalize="off" spellcheck="true" placeholder="輸入 iPhone 設定的縮寫"></textarea>
+    </label>
     <form id="admin-login">
-    <label>GitHub 更新權杖<input id="shared-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <button id="token-shortcut" type="button" aria-controls="shared-token">使用替代文字</button>
+    <label id="token-password-label">GitHub 更新權杖<input id="shared-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <button id="token-shortcut" type="button" aria-controls="token-text-label" aria-expanded="false">使用替代文字</button>
     <button id="admin-login-button" type="submit">登入</button>
     </form>
     <p id="admin-login-status" role="status"></p>

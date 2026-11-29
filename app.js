@@ -654,14 +654,19 @@ window.addEventListener('storage', event => {
 let adminToken = '';
 const tokenInput = $('shared-token');
 const tokenShortcut = $('token-shortcut');
+const tokenText = $('token-text');
+const tokenTextLabel = $('token-text-label');
 function setTokenShortcut(enabled) {
-  tokenInput.type = enabled ? 'text' : 'password';
-  tokenShortcut.textContent = enabled ? '隱藏權杖' : '使用替代文字';
+  tokenTextLabel.hidden = !enabled;
+  $('token-password-label').hidden = enabled;
+  tokenShortcut.setAttribute('aria-expanded', String(enabled));
+  tokenShortcut.textContent = enabled ? '改用密碼欄位' : '使用替代文字';
+  if (!enabled) tokenText.value = '';
 }
 tokenShortcut.onclick = () => {
-  const enabled = tokenInput.type === 'password';
+  const enabled = tokenTextLabel.hidden;
   setTokenShortcut(enabled);
-  if (enabled) tokenInput.focus();
+  (enabled ? tokenText : tokenInput).focus();
 };
 $('admin-panel').addEventListener('toggle', event => {
   if (!event.currentTarget.open) setTokenShortcut(false);
@@ -670,14 +675,15 @@ function updateAdminView() {
   $('admin-panel-title').textContent = adminToken ? '管理員工具' : '管理員登入';
   for (const field of document.querySelectorAll('[data-admin]')) field.hidden = !adminToken;
   $('admin-login').hidden = Boolean(adminToken);
+  if (adminToken) setTokenShortcut(false);
   if (view === 'editor' && !adminToken) show('catalog');
   document.dispatchEvent(new Event('flower-admin-updated'));
 }
 $('admin-login').onsubmit = async (event) => {
   event.preventDefault();
-  const token = tokenInput.value.trim();
-  setTokenShortcut(false);
+  const token = (tokenTextLabel.hidden ? tokenInput : tokenText).value.trim();
   if (!token) return;
+  setTokenShortcut(false);
   const button = $('admin-login-button');
   button.disabled = true;
   const status = $('admin-login-status');
