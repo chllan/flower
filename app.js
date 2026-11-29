@@ -652,6 +652,20 @@ window.addEventListener('storage', event => {
 });
 
 let adminToken = '';
+const tokenInput = $('shared-token');
+const tokenShortcut = $('token-shortcut');
+function setTokenShortcut(enabled) {
+  tokenInput.type = enabled ? 'text' : 'password';
+  tokenShortcut.textContent = enabled ? '隱藏權杖' : '使用替代文字';
+}
+tokenShortcut.onclick = () => {
+  const enabled = tokenInput.type === 'password';
+  setTokenShortcut(enabled);
+  if (enabled) tokenInput.focus();
+};
+$('admin-panel').addEventListener('toggle', event => {
+  if (!event.currentTarget.open) setTokenShortcut(false);
+});
 function updateAdminView() {
   $('admin-panel-title').textContent = adminToken ? '管理員工具' : '管理員登入';
   for (const field of document.querySelectorAll('[data-admin]')) field.hidden = !adminToken;
@@ -661,7 +675,8 @@ function updateAdminView() {
 }
 $('admin-login').onsubmit = async (event) => {
   event.preventDefault();
-  const token = $('shared-token').value.trim();
+  const token = tokenInput.value.trim();
+  setTokenShortcut(false);
   if (!token) return;
   const button = $('admin-login-button');
   button.disabled = true;
@@ -677,7 +692,7 @@ $('admin-login').onsubmit = async (event) => {
       throw new Error('這組權杖無法管理 chllan/flower，請確認專案授權。');
     }
     adminToken = token;
-    $('shared-token').value = '';
+    tokenInput.value = '';
     status.textContent = '已登入管理模式。';
     $('admin-panel').open = false;
     updateAdminView();
@@ -689,7 +704,7 @@ $('admin-login').onsubmit = async (event) => {
 };
 $('admin-logout').onclick = () => {
   adminToken = '';
-  $('shared-token').value = '';
+  tokenInput.value = '';
   $('admin-login-status').textContent = '已登出。';
   updateAdminView();
 };
