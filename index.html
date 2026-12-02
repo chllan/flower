@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
-<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=card-grade-colors-20"></script>
-<script defer src="./flower-cards.js?v=card-friends-21"></script>
+<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=friend-return-23"></script>
+<script defer src="./flower-cards.js?v=friend-return-23"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -126,7 +126,8 @@ nav{flex-wrap:wrap}
             <button id="delete-friend" class="danger" type="button">刪除整位好友</button>
           </div>
           <h3>已儲存的花</h3>
-          <p id="friend-flower-empty" hidden>這位好友目前沒有花。</p>
+          <label>搜尋這位好友的花<input id="friend-flower-search" type="search" placeholder="輸入部分花名" aria-controls="friend-flowers"></label>
+          <p id="friend-flower-empty" role="status" hidden>這位好友目前沒有花。</p>
           <ul id="friend-flowers" aria-label="已儲存的花"></ul>
         </fieldset>
         <p id="friend-management-status" role="status"></p>

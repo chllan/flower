@@ -422,12 +422,14 @@ function updateFriendManagement() {
   if (friend !== managedFriend) {
     managedFriend = friend;
     renameInput.value = friend;
+    $('friend-flower-search').value = '';
     managementStatus.textContent = '';
   }
   const list = $('friend-flowers');
+  const term = key($('friend-flower-search').value);
   list.replaceChildren();
   for (const [name, flower] of flowers) {
-    if (!friend || !flower.owners.has(friend)) continue;
+    if (!friend || !flower.owners.has(friend) || !flowerMatches(name, term)) continue;
     const item = make('li');
     const button = make('button', '刪除這朵', 'danger');
     button.type = 'button';
@@ -440,9 +442,15 @@ function updateFriendManagement() {
     item.append(make('span', name), button);
     list.append(item);
   }
-  $('friend-flower-empty').hidden = Boolean(list.children.length);
+  const empty = $('friend-flower-empty');
+  empty.textContent = term ? '找不到符合的花。' : '這位好友目前沒有花。';
+  empty.hidden = Boolean(list.children.length);
 }
 friendSelect.onchange = updateFriendManagement;
+$('friend-flower-search').oninput = updateFriendManagement;
+$('friend-flower-search').onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+};
 
 $('save-friend-name').onclick = () => {
   const friend = friendSelect.value;
@@ -565,14 +573,7 @@ $('save').onclick = async () => {
     renderImages('review-images');
     $('review').hidden = true;
     $('entry').hidden = false;
-    load();
-    friendSelect.value = target;
-    friendSelect.onchange();
-    chooseFriendFilter(target);
-    search.value = '';
-    updateFilter();
-    show('catalog');
-    connection.textContent = '已儲存「' + target + '」的花冊，新增 ' + additions.length + ' 個持有紀錄。';
+    showUpdatedFriend(target, additions.length);
   } catch (error) {
     $('review-message').textContent = error.message || '儲存失敗，請重試。';
   } finally {
@@ -580,6 +581,19 @@ $('save').onclick = async () => {
     $('save').disabled = $('back').disabled = false;
   }
 };
+function showUpdatedFriend(friend, addedCount) {
+  load();
+  friendSelect.value = friend;
+  friendSelect.onchange();
+  chooseFriendFilter(friend);
+  search.value = '';
+  const grade = $('catalog-grade');
+  grade.value = '';
+  grade.dispatchEvent(new Event('change'));
+  show('catalog');
+  connection.textContent = '已儲存「' + friend + '」的花冊，新增 ' + addedCount + ' 個持有紀錄。';
+}
+
 const storageKey = 'flower-inventory:v1:' + location.pathname.replace(/index\.html$/, '');
 function readRecords() {
   return JSON.parse(localStorage.getItem(storageKey) || '[]');

@@ -148,12 +148,8 @@
     friendStatus.textContent = '正在更新好友花冊…';
     try {
       await publishRecords([{friend, flower}]);
-      load();
-      selectOptions(cardFriend, friends);
-      cardFriend.value = friend;
-      newCardFriend.value = '';
-      ownerDetails.textContent = '擁有者：' + [...flowers.get(canonical(flower)).owners].join('、');
-      friendStatus.textContent = '已把「' + flower + '」加到「' + friend + '」的花冊。';
+      dialog.close();
+      showUpdatedFriend(friend, 1);
     } catch (error) {
       friendStatus.textContent = error.message || '儲存失敗，請重試。';
     } finally {
