@@ -436,18 +436,50 @@
   captureStatus.setAttribute('role', 'status');
   const captureImage = make('img');
   captureImage.alt = '圖卡截圖預覽';
-  const captureSave = make('a', '下載 PNG');
+  const captureSave = make('button', '存入手機相簿');
+  const captureCopy = make('button', '拷貝圖片');
+  captureSave.type = captureCopy.type = 'button';
+  const captureActions = make('div', undefined, 'actions');
+  let captureFile;
+  captureSave.onclick = async () => {
+    if (!captureFile) return;
+    const revision = captureRevision;
+    const data = {files:[captureFile]};
+    try {
+      if (navigator.canShare?.(data)) {
+        await navigator.share(data);
+        return;
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+    if (captureRevision === revision && captureDialog.open) {
+      captureStatus.textContent = '請長按預覽圖片，再選擇儲存到照片。';
+    }
+  };
+  captureCopy.onclick = async () => {
+    if (!captureFile) return;
+    const revision = captureRevision;
+    let message = '已拷貝圖片。';
+    try {
+      await navigator.clipboard.write([new ClipboardItem({'image/png':captureFile})]);
+    } catch {
+      message = '請長按預覽圖片，再選擇拷貝。';
+    }
+    if (captureRevision === revision && captureDialog.open) captureStatus.textContent = message;
+  };
   const captureClose = make('button', '關閉');
   captureClose.type = 'button';
   captureClose.onclick = () => captureDialog.close();
-  captureDialog.append(captureStatus, captureImage, captureSave, captureClose);
+  captureActions.append(captureSave, captureCopy, captureClose);
+  captureDialog.append(captureStatus, captureImage, captureActions);
   document.body.append(captureDialog);
   let captureRevision = 0;
   captureDialog.addEventListener('close', () => {
     if (captureDialog.open) return;
     captureRevision++;
-    if (captureSave.hasAttribute('href')) URL.revokeObjectURL(captureSave.href);
-    captureSave.removeAttribute('href');
+    captureFile = null;
+    if (captureImage.hasAttribute('src')) URL.revokeObjectURL(captureImage.src);
     captureImage.removeAttribute('src');
   });
 
@@ -467,7 +499,7 @@
 
   async function captureCard(item, name, flower) {
     const revision = ++captureRevision;
-    captureImage.hidden = captureSave.hidden = true;
+    captureImage.hidden = captureSave.hidden = captureCopy.hidden = true;
     captureStatus.textContent = '正在產生圖卡…';
     captureDialog.showModal();
     const style = getComputedStyle(item);
@@ -546,10 +578,12 @@
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
       if (captureRevision !== revision || !captureDialog.open) return;
       if (!blob) throw new Error('無法產生圖卡，請再試一次。');
-      captureSave.href = captureImage.src = URL.createObjectURL(blob);
-      captureSave.download = name.replace(/[\\/:*?"<>|]/g, '－') + '.png';
-      captureImage.hidden = captureSave.hidden = false;
-      captureStatus.textContent = '也可以長按圖片儲存。';
+      const filename = name.replace(/[\\/:*?"<>|]/g, '－') + '.png';
+      captureFile = new File([blob], filename, {type:'image/png'});
+      if (captureImage.hasAttribute('src')) URL.revokeObjectURL(captureImage.src);
+      captureImage.src = URL.createObjectURL(captureFile);
+      captureImage.hidden = captureSave.hidden = captureCopy.hidden = false;
+      captureStatus.textContent = '';
     } catch (error) {
       if (captureRevision === revision && captureDialog.open) {
         captureStatus.textContent = error.message || '無法產生圖卡，請再試一次。';
@@ -653,5 +687,7 @@
   document.addEventListener('flower-collection-updated', renderCollection);
   new MutationObserver(addCards).observe(table, {childList:true});
   refreshCards();
-  loadCustomCards();
+  Promise.allSettled([initialSharedLoad, loadCustomCards()]).then(() => {
+    $('flower-stats').setAttribute('aria-busy', 'false');
+  });
 })();

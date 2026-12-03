@@ -97,9 +97,16 @@ function refresh() {
     if (!nameLookup.has(key(name))) nameLookup.set(key(name), flowerAlias(name));
   }
   $('rename-flower-options').replaceChildren(...[...flowers.keys()].map(name => new Option(name)));
-  $('friend-count').textContent = friends.length;
-  $('flower-count').textContent = flowers.size;
-  $('record-count').textContent = [...flowers.values()].reduce((sum,f) => sum + f.owners.size, 0).toLocaleString('zh-TW');
+  const counts = [
+    ['friend-count', friends.length],
+    ['flower-count', flowers.size],
+    ['record-count', [...flowers.values()].reduce((sum, flower) => sum + flower.owners.size, 0)],
+  ];
+  for (const [id, count] of counts) {
+    const label = $(id);
+    const value = count.toLocaleString('zh-TW');
+    if (label.textContent !== value) label.textContent = value;
+  }
   selectOptions(friendSelect, friends);
   refreshFriendFilter();
   updateFriendManagement();
@@ -976,6 +983,6 @@ $('publish-shared').onclick = async () => {
   }
 };
 load();
-refreshShared();
+const initialSharedLoad = refreshShared();
 setInterval(() => { if (!document.hidden) refreshShared(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshShared(); });
