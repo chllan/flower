@@ -137,10 +137,20 @@ function byFlowerGrade(a, b) {
   return gradeA - gradeB || byName(a, b);
 }
 let catalogPage = [];
+let exhibitOpen = false;
 function render() {
   const selected = filter.value;
   const term = key(search.value);
-  const mode = $('layout').value;
+  if (!selected) exhibitOpen = false;
+  const exhibitButton = $('friend-exhibit');
+  exhibitButton.hidden = !selected;
+  exhibitButton.setAttribute('aria-pressed', String(exhibitOpen));
+  exhibitButton.textContent = exhibitOpen ? '返回分頁檢視' : '個人花展';
+  $('catalog').toggleAttribute('data-exhibit', exhibitOpen);
+  $('catalog-heading').textContent = exhibitOpen ? selected + ' 的個人花展' : '花種擁有者查詢';
+  $('catalog-pages').hidden = exhibitOpen;
+  $('layout').closest('.catalog-view-options').hidden = exhibitOpen;
+  const mode = exhibitOpen ? 'cards' : $('layout').value;
   const matrix = mode === 'matrix';
   const grade = $('catalog-grade').value;
   const owned = mode === 'cards' && $('catalog-owned').checked;
@@ -148,7 +158,7 @@ function render() {
   const matches = [...flowers].filter(([name,f]) => flowerMatches(name, term) &&
       (!selected || f.owners.has(selected)) && (!owned || f.owners.size) &&
       (!grade || (f.grade || 'ungraded') === grade));
-  if (term) matches.sort(([a],[b]) => byFlowerGrade(a, b));
+  if (term || exhibitOpen) matches.sort(([a],[b]) => byFlowerGrade(a, b));
   const last = Math.max(1, Math.ceil(matches.length / size));
   page = Math.min(page,last);
   $('prev').disabled = page <= 1;
@@ -156,7 +166,7 @@ function render() {
   $('page-number').textContent = page + ' / ' + last;
   $('summary').textContent = (selected ? selected + ' · ' : '') + matches.length + ' 個花種';
   const table = $('inventory');
-  catalogPage = matches.slice((page-1)*size,page*size);
+  catalogPage = exhibitOpen ? matches : matches.slice((page-1)*size,page*size);
   table.closest('.table-frame').hidden = mode === 'cards';
   $('catalog-cards').hidden = mode !== 'cards';
   $('catalog-owned').closest('label').hidden = mode !== 'cards';
@@ -414,6 +424,17 @@ for (const button of document.querySelectorAll('[data-clear-search]')) {
     field.dispatchEvent(new Event('input', {bubbles:true}));
   };
 }
+$('friend-exhibit').onclick = () => {
+  exhibitOpen = !exhibitOpen;
+  if (exhibitOpen) {
+    search.value = '';
+    const grade = $('catalog-grade');
+    grade.value = '';
+    grade.dispatchEvent(new Event('change'));
+  } else {
+    updateFilter();
+  }
+};
 search.oninput = filter.onchange = $('layout').onchange = $('catalog-grade').onchange = $('catalog-owned').onchange = updateFilter;
 friendFilterSearch.oninput = refreshFriendFilter;
 friendFilterSearch.onkeydown = event => {

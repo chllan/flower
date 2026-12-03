@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
-<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=capture-actions-26"></script>
-<script defer src="./flower-cards.js?v=capture-actions-26"></script>
+<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=personal-exhibit-27"></script>
+<script defer src="./flower-cards.js?v=personal-exhibit-27"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -54,6 +54,14 @@ nav{flex-wrap:wrap}
 .flower-search-box input::-webkit-search-cancel-button{appearance:none}
 .flower-search-box button{position:absolute;inset-block:0;inset-inline-end:0;width:44px;min-height:0;padding:0;border:0;background:transparent;color:#243a30;font-size:1.4rem}
 .flower-search-box input:placeholder-shown + button{display:none}
+#friend-exhibit{justify-self:start;margin-top:8px}
+#friend-exhibit[aria-pressed="true"]{background:#295741;color:white}
+#catalog[data-exhibit] #catalog-cards{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto;gap:8px;overflow:visible}
+#catalog[data-exhibit] .collection-card{padding:6px;grid-template-rows:auto 1fr auto;content-visibility:auto;contain-intrinsic-block-size:auto 145px}
+#catalog[data-exhibit] .collection-card h3{min-height:0;font-size:.86rem;line-height:1.35;overflow-wrap:anywhere}
+#catalog[data-exhibit] .collection-owners{display:none}
+#catalog[data-exhibit] .card-capture{top:6px;right:6px}
+@media(min-width:680px){#catalog[data-exhibit] #catalog-cards{grid-template-columns:repeat(auto-fill,minmax(135px,1fr))}}
 </style>
 </head>
 <body>
@@ -111,6 +119,7 @@ nav{flex-wrap:wrap}
         <label>選擇好友<select id="filter"><option value="">所有好友</option></select></label>
         <label>搜尋好友<input id="friend-filter-search" type="search" placeholder="輸入部分名字" autocomplete="off"></label>
         <span id="friend-filter-status" role="status"></span>
+        <button id="friend-exhibit" type="button" aria-pressed="false" hidden>個人花展</button>
       </div>
       <div class="grade-filter"><span id="catalog-grade-label">品級</span><select aria-labelledby="catalog-grade-label" id="catalog-grade"><option value="">全部品級</option><option>仙品</option><option>華品</option><option>珍品</option><option>普通</option><option>凡品</option><option value="ungraded">未分類</option></select><div class="grade-options" role="group" aria-labelledby="catalog-grade-label" hidden></div></div>
     </div>
@@ -118,8 +127,8 @@ nav{flex-wrap:wrap}
       <label>顯示方式<select id="layout"><option value="cards">收藏卡片</option><option value="list">持有人清單</option><option value="matrix">好友持有矩陣</option></select></label>
       <label class="owned-filter"><input id="catalog-owned" type="checkbox" checked> 只顯示已收藏花種</label>
     </div>
-    <h2 class="catalog-heading">花種擁有者查詢</h2>
-    <div class="results"><p id="summary"></p><div class="pages"><button id="prev" type="button">上一頁</button><span id="page-number"></span><button id="next" type="button">下一頁</button></div></div>
+    <h2 id="catalog-heading" class="catalog-heading">花種擁有者查詢</h2>
+    <div class="results"><p id="summary"></p><div class="pages" id="catalog-pages"><button id="prev" type="button">上一頁</button><span id="page-number"></span><button id="next" type="button">下一頁</button></div></div>
     <div id="catalog-cards" class="flower-grid" tabindex="0" role="region" aria-label="花種卡片" hidden></div>
     <div class="table-frame" tabindex="0" aria-label="花種及好友持有紀錄"><table id="inventory"></table></div>
   </section>

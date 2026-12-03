@@ -392,6 +392,10 @@
   }
 
   function fitTwoCardRows(container) {
+    if (container === collection && exhibitOpen) {
+      if (container.style.maxHeight) container.style.maxHeight = '';
+      return;
+    }
     const children = [...container.children];
     if (!container.clientWidth || !children.length) return;
 
@@ -420,7 +424,9 @@
     const cardsChanged = () => {
       sizes.disconnect();
       sizes.observe(container);
-      for (const child of container.children) sizes.observe(child);
+      if (container !== collection || !exhibitOpen) {
+        for (const child of container.children) sizes.observe(child);
+      }
       measure();
     };
     new MutationObserver(cardsChanged).observe(container, {childList:true});
