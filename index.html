@@ -40,8 +40,8 @@ nav{flex-wrap:wrap}
 #gallery-grid .gallery-grade{font-size:.8rem;line-height:1.25}
 @media(max-width:400px){#gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}}
 .collection-card{position:relative}
-.collection-card .card-capture{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:#fff;color:#243a30;z-index:1}
-.card-capture svg{width:22px;height:22px}
+.collection-card .card-capture{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:transparent;border:0;box-shadow:none;color:#243a30;z-index:1}
+.card-capture svg{width:22px;height:22px;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
 .capture-preview{max-height:90dvh;overflow:auto}
 .capture-preview img{width:100%;max-height:60dvh;object-fit:contain}
 .capture-preview .actions{justify-content:center}
