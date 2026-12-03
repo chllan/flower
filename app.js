@@ -399,6 +399,14 @@ async function recognize(files) {
   }
 }
 document.querySelectorAll('[data-view]').forEach(btn => btn.onclick = () => show(btn.dataset.view));
+for (const button of document.querySelectorAll('[data-clear-search]')) {
+  const field = $(button.dataset.clearSearch);
+  button.onclick = () => {
+    field.value = '';
+    field.focus();
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+  };
+}
 search.oninput = filter.onchange = $('layout').onchange = $('catalog-grade').onchange = $('catalog-owned').onchange = updateFilter;
 friendFilterSearch.oninput = refreshFriendFilter;
 friendFilterSearch.onkeydown = event => {

@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
-<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=friend-return-23"></script>
-<script defer src="./flower-cards.js?v=friend-return-23"></script>
+<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=search-clear-25"></script>
+<script defer src="./flower-cards.js?v=card-capture-24"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -39,6 +39,19 @@ nav{flex-wrap:wrap}
 #gallery-grid .gallery-name{align-self:center;line-height:1.25;overflow-wrap:anywhere}
 #gallery-grid .gallery-grade{font-size:.8rem;line-height:1.25}
 @media(max-width:400px){#gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}}
+.collection-card{position:relative}
+.collection-card .card-capture{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:#fff;color:#243a30;z-index:1}
+.card-capture svg{width:22px;height:22px}
+.capture-preview{max-height:90dvh;overflow:auto}
+.capture-preview img{width:100%;max-height:60dvh;object-fit:contain}
+.capture-preview a{display:inline-block;margin-right:12px}
+.flower-search{min-width:0}
+#catalog .tools>.flower-search{grid-column:1/-1}
+.flower-search-box{position:relative}
+.flower-search-box input[type=search]{padding-inline-end:48px}
+.flower-search-box input::-webkit-search-cancel-button{appearance:none}
+.flower-search-box button{position:absolute;inset-block:0;inset-inline-end:0;width:44px;min-height:0;padding:0;border:0;background:transparent;color:#243a30;font-size:1.4rem}
+.flower-search-box input:placeholder-shown + button{display:none}
 </style>
 </head>
 <body>
@@ -85,7 +98,13 @@ nav{flex-wrap:wrap}
   <p id="connection" role="status">正在載入花冊…</p>
   <section id="catalog" class="page" hidden>
     <div class="tools">
-      <label>搜尋花名<input id="search" type="search" placeholder="例如：滿天星"></label>
+      <div class="flower-search">
+        <label for="search">搜尋花名</label>
+        <div class="flower-search-box">
+          <input id="search" type="search" placeholder="例如：滿天星">
+          <button type="button" data-clear-search="search" aria-label="清除搜尋花名文字">×</button>
+        </div>
+      </div>
       <div class="friend-filter">
         <label>選擇好友<select id="filter"><option value="">所有好友</option></select></label>
         <label>搜尋好友<input id="friend-filter-search" type="search" placeholder="輸入部分名字" autocomplete="off"></label>
@@ -104,7 +123,13 @@ nav{flex-wrap:wrap}
   </section>
   <section id="gallery" class="page" hidden aria-label="花朵圖庫">
     <div class="gallery-filters">
-      <label>搜尋圖卡<input id="gallery-search" type="search" placeholder="輸入花名"></label>
+      <div class="flower-search">
+        <label for="gallery-search">搜尋圖卡</label>
+        <div class="flower-search-box">
+          <input id="gallery-search" type="search" placeholder="輸入花名">
+          <button type="button" data-clear-search="gallery-search" aria-label="清除搜尋圖卡文字">×</button>
+        </div>
+      </div>
       <div class="grade-filter"><span id="gallery-grade-label">花朵品級</span><select aria-labelledby="gallery-grade-label" id="gallery-grade"><option value="">全部品級</option><option>仙品</option><option>華品</option><option>珍品</option><option>普通</option><option>凡品</option><option value="ungraded">未分類</option></select><div class="grade-options" role="group" aria-labelledby="gallery-grade-label" hidden></div></div>
     </div>
     <div class="results"><p id="gallery-count" aria-live="polite"></p>
