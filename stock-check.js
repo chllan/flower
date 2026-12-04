@@ -176,6 +176,7 @@
       if (!tiles.length) throw new Error('截圖中沒有完整的花朵格子。');
       const inputs=tiles.map(tile => addRow(tile.image,suggest(tile.flower,refs.flowers)));
       showMatches();
+      dialog.scrollTop=0;
       compare.disabled=false;
       status.textContent='正在辨識庫存。未確認的花已列在結果中。';
       await Promise.race([(async () => {
@@ -218,7 +219,81 @@
     }
   };
 
-  compare.onclick = showMatches;
+  compare.onclick = () => {
+    showMatches();
+    dialog.scrollTop=0;
+  };
+
+  async function copyResults(button, summary, lines) {
+    const text=[...summary,...lines].join('\n');
+    const feedback=button.parentElement.nextElementSibling;
+    try {
+      await navigator.clipboard.writeText(text);
+      feedback.textContent='已拷貝比對清單。';
+    } catch {
+      const field=make('textarea');
+      field.readOnly=true;
+      field.rows=4;
+      field.value=text;
+      field.setAttribute('aria-label','比對清單文字');
+      feedback.textContent='請選取並拷貝下方文字。';
+      feedback.append(field);
+      field.focus();
+      field.select();
+    }
+  }
+
+  async function renderResults(summary, lines, matches, wrap) {
+    const canvas=make('canvas');
+    const ctx=canvas.getContext('2d');
+    const width=720;
+    const inset=28;
+    const titleFont='bold 38px system-ui, sans-serif';
+    const detailFont='28px system-ui, sans-serif';
+    ctx.font=titleFont;
+    const title=wrap(ctx,summary[0],width-inset*2);
+    ctx.font=detailFont;
+    const stats=summary.slice(1).flatMap(line => wrap(ctx,line,width-inset*2));
+    const items=await Promise.all(lines.map(async (line,index) => {
+      const source=matches[index]?.[2];
+      let picture;
+      if (source) {
+        picture=new Image();
+        picture.src=source;
+        try { await picture.decode(); } catch { picture=null; }
+      }
+      const itemLines=wrap(ctx,line,width-inset*2-(picture ? 80 : 0));
+      return {picture,lines:itemLines,height:Math.max(picture ? 62 : 0,itemLines.length*38)+18};
+    }));
+    canvas.width=width;
+    canvas.height=inset*2+title.length*50+stats.length*38+16+
+      items.reduce((sum,item) => sum+item.height,0);
+    ctx.fillStyle='#f5f8f3';
+    ctx.fillRect(0,0,width,canvas.height);
+    ctx.fillStyle='#243a30';
+    ctx.textBaseline='top';
+    ctx.font=titleFont;
+    let y=inset;
+    for (const line of title) {
+      ctx.fillText(line,inset,y);
+      y+=50;
+    }
+    ctx.font=detailFont;
+    for (const line of stats) {
+      ctx.fillText(line,inset,y);
+      y+=38;
+    }
+    y+=16;
+    for (const item of items) {
+      if (item.picture) ctx.drawImage(item.picture,inset,y,62,62);
+      const x=inset+(item.picture ? 80 : 0);
+      const textTop=y+Math.max(0,Math.floor(((item.picture ? 62 : 0)-item.lines.length*38)/2));
+      item.lines.forEach((line,index) => ctx.fillText(line,x,textTop+index*38));
+      y+=item.height;
+    }
+    return canvas;
+  }
+
   function showMatches() {
     const selected=filter.value;
     if (!selected) return;
@@ -233,21 +308,60 @@
       const name=canonical(label.value);
       if (!flowers.has(name)) {skipped++;continue;}
       if (!flowers.get(name).owners.has(selected)) continue;
-      if (!counts.has(name)) counts.set(name,new Set());
+      if (!counts.has(name)) counts.set(name,{amounts:new Set(), thumbnail:''});
+      const match=counts.get(name);
+      match.thumbnail ||= row.querySelector('img')?.src || '';
       if (/^\d+$/.test(quantity.value)) {
         const amount=Number(quantity.value);
-        if (Number.isSafeInteger(amount)) counts.get(name).add(amount);
+        if (Number.isSafeInteger(amount)) match.amounts.add(amount);
       }
     }
-    const matches=[...counts].map(([name, amounts]) =>
-      [name, amounts.size===1 ? [...amounts][0] : null]
+    const matches=[...counts].map(([name, {amounts,thumbnail}]) =>
+      [name, amounts.size===1 ? [...amounts][0] : null, thumbnail]
     ).filter(([,count]) => count===null || count<=100)
       .sort((a,b)=>(a[1] ?? Infinity)-(b[1] ?? Infinity) || a[0].localeCompare(b[0],'zh-Hant'));
-    const list=make('ul');
-    list.append(...matches.map(([name,count]) =>
-      make('li',name+' · '+(count===null ? '庫存未確認' : '庫存 '+count))));
-    results.replaceChildren(make('h3',selected+' 有的低庫存及未確認花種（'+matches.length+' 種）'),list);
-    if (!matches.length) results.append(make('p','沒有符合的花。'));
-    if (skipped) results.append(make('p',skipped+' 筆花名尚未對上圖鑑。'));
+    const list=make('ul',undefined,'stock-matches');
+    const lines=[];
+    let unconfirmed=0;
+    for (const [name,count,thumbnail] of matches) {
+      const item=make('li');
+      if (thumbnail) {
+        const picture=make('img');
+        picture.src=thumbnail;
+        picture.alt='';
+        item.append(picture);
+      }
+      if (count===null) unconfirmed++;
+      const line=name+' · '+(count===null ? '庫存未確認' : '庫存 '+count);
+      lines.push(line);
+      item.append(make('span',line));
+      list.append(item);
+    }
+    const title=selected+' 有的花（'+matches.length+' 種）';
+    const stats='庫存 100 以下 '+(matches.length-unconfirmed)+' 種 · 庫存未確認 '+unconfirmed+' 種';
+    const note=skipped ? skipped+' 筆花名尚未對上圖鑑。' : '';
+    const summary=note ? [title,stats,note] : [title,stats];
+    if (!matches.length) lines.push('沒有符合的花。');
+    const actions=make('div',undefined,'actions');
+    const capture=make('button','截圖結果');
+    const copy=make('button','拷貝清單');
+    capture.type=copy.type='button';
+    capture.onclick=() => document.dispatchEvent(new CustomEvent('flower-stock-capture',{detail:{
+      filename:selected+'-低庫存比對',
+      render:wrap => renderResults(summary,lines,matches,wrap),
+    }}));
+    copy.onclick=() => copyResults(copy,summary,lines);
+    actions.append(capture,copy);
+    const feedback=make('div',undefined,'stock-export-status');
+    feedback.setAttribute('role','status');
+    results.replaceChildren(
+      make('h3',title),
+      make('p',stats),
+      actions,
+      feedback,
+      list
+    );
+    if (!matches.length) results.append(make('p',lines[0]));
+    if (note) results.append(make('p',note));
   }
 })();

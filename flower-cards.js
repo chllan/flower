@@ -503,11 +503,42 @@
     return lines;
   }
 
-  async function captureCard(item, name, flower) {
+  async function previewCapture(label, filename, render, longImage = false) {
     const revision = ++captureRevision;
+    captureFile = null;
     captureImage.hidden = captureSave.hidden = captureCopy.hidden = true;
-    captureStatus.textContent = '正在產生圖卡…';
+    captureDialog.classList.toggle('capture-long', longImage);
+    captureDialog.setAttribute('aria-label', label + '截圖預覽');
+    captureImage.alt = label + '截圖預覽';
+    captureStatus.textContent = '正在產生' + label + '…';
     captureDialog.showModal();
+    try {
+      const canvas = await render();
+      if (captureRevision !== revision || !captureDialog.open) return;
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (captureRevision !== revision || !captureDialog.open) return;
+      if (!blob) throw new Error('無法產生' + label + '，請再試一次。');
+      captureFile = new File([blob], filename.replace(/[\\/:*?"<>|]/g, '－') + '.png', {type:'image/png'});
+      if (captureImage.hasAttribute('src')) URL.revokeObjectURL(captureImage.src);
+      captureImage.src = URL.createObjectURL(captureFile);
+      captureImage.hidden = captureSave.hidden = captureCopy.hidden = false;
+      captureStatus.textContent = '';
+    } catch (error) {
+      if (captureRevision === revision && captureDialog.open) {
+        captureStatus.textContent = error.message || '無法產生' + label + '，請再試一次。';
+      }
+    }
+  }
+
+  document.addEventListener('flower-stock-capture', ({detail}) => {
+    previewCapture('比對結果', detail.filename, () => detail.render(captureLines), true);
+  });
+
+  function captureCard(item, name, flower) {
+    return previewCapture('圖卡', name, () => renderCardCapture(item, name, flower));
+  }
+
+  async function renderCardCapture(item, name, flower) {
     const style = getComputedStyle(item);
     const color = (variable, fallback) => style.getPropertyValue(variable).trim() || fallback;
     const surface = color('--grade-surface', '#fff');
@@ -521,80 +552,65 @@
     const width = 720;
     const inset = 32;
     const contentWidth = width - 2 * inset;
-    try {
-      const card = cards.get(name);
-      let picture;
-      for (const src of [card?.src, card?.fallback].filter(Boolean)) {
-        const candidate = new Image();
-        if (!src.startsWith('data:')) candidate.crossOrigin = 'anonymous';
-        candidate.src = src;
-        try {
-          await candidate.decode();
-          picture = candidate;
-          break;
-        } catch { /* Try the bundled image if the custom one fails. */ }
-      }
-      if (card?.src && !picture) throw new Error('無法載入花圖，請稍後再試。');
-      if (captureRevision !== revision || !captureDialog.open) return;
-
-      ctx.font = headingFont;
-      const names = captureLines(ctx, name, contentWidth);
-      ctx.font = detailFont;
-      const owners = captureLines(ctx, [...flower.owners].join('、') || '目前無人收藏', contentWidth);
-      const grade = flower.grade === '普通' ? '普品' : (flower.grade || '未分類');
-      const labelWidth = ctx.measureText(grade).width + 32;
-      const pictureHeight = picture ? contentWidth : 80;
-      canvas.width = width;
-      canvas.height = inset * 2 + pictureHeight + 24 + names.length * 60 + 64 + owners.length * 48;
-      ctx.fillStyle = surface;
-      ctx.fillRect(0, 0, width, canvas.height);
-      ctx.strokeStyle = border;
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, width - 4, canvas.height - 4);
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = badge;
-      ctx.fillRect(inset, inset, contentWidth, pictureHeight);
-      if (picture) {
-        const scale = Math.min(contentWidth / picture.naturalWidth, pictureHeight / picture.naturalHeight);
-        const w = picture.naturalWidth * scale;
-        const h = picture.naturalHeight * scale;
-        ctx.drawImage(picture, inset + (contentWidth - w) / 2, inset + (pictureHeight - h) / 2, w, h);
-      } else {
-        ctx.font = detailFont;
-        ctx.fillStyle = ink;
-        ctx.fillText('暫無圖片', inset + 16, inset + 16);
-      }
-      let y = inset + pictureHeight + 24;
-      ctx.font = headingFont;
-      ctx.fillStyle = '#243a30';
-      for (const line of names) {
-        ctx.fillText(line, inset, y);
-        y += 60;
-      }
-      ctx.fillStyle = badge;
-      ctx.fillRect(inset, y, labelWidth, 48);
-      ctx.fillStyle = ink;
-      ctx.font = detailFont;
-      ctx.fillText(grade, inset + 16, y + 4);
-      y += 64;
-      for (const line of owners) {
-        ctx.fillText(line, inset, y);
-        y += 48;
-      }
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      if (captureRevision !== revision || !captureDialog.open) return;
-      if (!blob) throw new Error('無法產生圖卡，請再試一次。');
-      const filename = name.replace(/[\\/:*?"<>|]/g, '－') + '.png';
-      captureFile = new File([blob], filename, {type:'image/png'});
-      if (captureImage.hasAttribute('src')) URL.revokeObjectURL(captureImage.src);
-      captureImage.src = URL.createObjectURL(captureFile);
-      captureImage.hidden = captureSave.hidden = captureCopy.hidden = false;
-      captureStatus.textContent = '';
-    } catch (error) {
-      if (captureRevision === revision && captureDialog.open) {
-        captureStatus.textContent = error.message || '無法產生圖卡，請再試一次。';
-      }
+    const card = cards.get(name);
+    let picture;
+    for (const src of [card?.src, card?.fallback].filter(Boolean)) {
+      const candidate = new Image();
+      if (!src.startsWith('data:')) candidate.crossOrigin = 'anonymous';
+      candidate.src = src;
+      try {
+        await candidate.decode();
+        picture = candidate;
+        break;
+      } catch { /* Try the bundled image if the custom one fails. */ }
     }
+    if (card?.src && !picture) throw new Error('無法載入花圖，請稍後再試。');
+
+    ctx.font = headingFont;
+    const names = captureLines(ctx, name, contentWidth);
+    ctx.font = detailFont;
+    const owners = captureLines(ctx, [...flower.owners].join('、') || '目前無人收藏', contentWidth);
+    const grade = flower.grade === '普通' ? '普品' : (flower.grade || '未分類');
+    const labelWidth = ctx.measureText(grade).width + 32;
+    const pictureHeight = picture ? contentWidth : 80;
+    canvas.width = width;
+    canvas.height = inset * 2 + pictureHeight + 24 + names.length * 60 + 64 + owners.length * 48;
+    ctx.fillStyle = surface;
+    ctx.fillRect(0, 0, width, canvas.height);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, width - 4, canvas.height - 4);
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = badge;
+    ctx.fillRect(inset, inset, contentWidth, pictureHeight);
+    if (picture) {
+      const scale = Math.min(contentWidth / picture.naturalWidth, pictureHeight / picture.naturalHeight);
+      const w = picture.naturalWidth * scale;
+      const h = picture.naturalHeight * scale;
+      ctx.drawImage(picture, inset + (contentWidth - w) / 2, inset + (pictureHeight - h) / 2, w, h);
+    } else {
+      ctx.font = detailFont;
+      ctx.fillStyle = ink;
+      ctx.fillText('暫無圖片', inset + 16, inset + 16);
+    }
+    let y = inset + pictureHeight + 24;
+    ctx.font = headingFont;
+    ctx.fillStyle = '#243a30';
+    for (const line of names) {
+      ctx.fillText(line, inset, y);
+      y += 60;
+    }
+    ctx.fillStyle = badge;
+    ctx.fillRect(inset, y, labelWidth, 48);
+    ctx.fillStyle = ink;
+    ctx.font = detailFont;
+    ctx.fillText(grade, inset + 16, y + 4);
+    y += 64;
+    for (const line of owners) {
+      ctx.fillText(line, inset, y);
+      y += 48;
+    }
+    return canvas;
   }
 
   function renderCollection() {
