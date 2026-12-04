@@ -24,6 +24,7 @@
     if (!filter.value) return;
     $('stock-title').textContent = '比對「' + filter.value + '」的低庫存花';
     dialog.showModal();
+    if (rows.children.length) showMatches();
   };
 
   dialog.addEventListener('close', () => {
@@ -60,7 +61,7 @@
     return count;
   }
   $('stock-add').onclick = () => addRow().focus();
-  rows.addEventListener('input', () => results.replaceChildren());
+  rows.addEventListener('input', showMatches);
 
   function crop(source, x, y, w, h, scale = 1) {
     const canvas = make('canvas');
@@ -96,7 +97,7 @@
   }
 
   function readTiles(screen, edge) {
-    const pixels = screen.getContext('2d').getImageData(0,0,width,height).data;
+    const pixels = screen.getContext('2d').getImageData(0,0,screen.width,screen.height).data;
     function edgeDistance(x, y) {
       let distance=0, k=0;
       for (let dy=-4; dy<10; dy+=2) {
@@ -168,12 +169,15 @@
       if (current!==revision) return;
       const screen=make('canvas');
       screen.width=width;
-      screen.height=height;
-      screen.getContext('2d').drawImage(image,0,0,width,height);
+      // Grid cells scale with the screen width. Preserve their proportions on taller phones.
+      screen.height=Math.round(image.naturalHeight*width/image.naturalWidth);
+      screen.getContext('2d').drawImage(image,0,0,screen.width,screen.height);
       const tiles=readTiles(screen,refs.edge);
       if (!tiles.length) throw new Error('截圖中沒有完整的花朵格子。');
       const inputs=tiles.map(tile => addRow(tile.image,suggest(tile.flower,refs.flowers)));
-      status.textContent='正在辨識庫存數字…';
+      showMatches();
+      compare.disabled=false;
+      status.textContent='正在辨識庫存。未確認的花已列在結果中。';
       await Promise.race([(async () => {
         const api=await loadOCR();
         if (stopped || current!==revision) return;
@@ -192,13 +196,13 @@
           const {data}=await worker.recognize(tile.number);
           const count=data.text.trim();
           if (current!==revision || stopped) return;
-          if (/^\d+$/.test(count) && !inputs[i].value) inputs[i].value=count;
+          if (data.confidence >= 65 && /^\d+$/.test(count) && !inputs[i].value) inputs[i].value=count;
         }
       })(),new Promise((_,reject) => {timer=setTimeout(() => reject(new Error('庫存辨識逾時，請依小圖補填數字。')),90000);})]);
-      if (current===revision) status.textContent='請核對候選花名及數量。空白的庫存或被切到的格子可手動補填。';
+      if (current===revision) status.textContent='請核對候選花名。庫存空白時仍會列在結果中。';
     } catch (error) {
       if (current===revision) status.textContent=rows.children.length
-        ? '庫存未辨識完成，請依小圖補填數字並核對花名。' : error.message;
+        ? '庫存未辨識完成，仍可查看庫存未確認的花。' : error.message;
     } finally {
       stopped=true;
       clearTimeout(timer);
@@ -207,29 +211,43 @@
         activeWorker=null;
         worker.terminate().catch(() => {});
       }
-      if (current===revision) files.disabled=compare.disabled=false;
+      if (current===revision) {
+        files.disabled=compare.disabled=false;
+        if (rows.children.length) showMatches();
+      }
     }
   };
 
-  compare.onclick = () => {
+  compare.onclick = showMatches;
+  function showMatches() {
     const selected=filter.value;
     if (!selected) return;
+    if (!rows.children.length) {
+      results.replaceChildren(make('p','目前沒有可比對的格子。請重新上傳截圖或手動補一筆。'));
+      return;
+    }
     const counts=new Map();
     let skipped=0;
     for (const row of rows.children) {
       const [label,quantity]=row.querySelectorAll('input');
       const name=canonical(label.value);
-      if (!flowers.has(name) || !/^\d+$/.test(quantity.value)) {skipped++;continue;}
-      const amount=Number(quantity.value);
-      if (counts.has(name) && counts.get(name)!==amount) counts.set(name,null);
-      else counts.set(name,amount);
+      if (!flowers.has(name)) {skipped++;continue;}
+      if (!flowers.get(name).owners.has(selected)) continue;
+      if (!counts.has(name)) counts.set(name,new Set());
+      if (/^\d+$/.test(quantity.value)) {
+        const amount=Number(quantity.value);
+        if (Number.isSafeInteger(amount)) counts.get(name).add(amount);
+      }
     }
-    const matches=[...counts].filter(([name,count]) =>
-      count!==null && count<=100 && flowers.get(name).owners.has(selected)).sort((a,b)=>a[1]-b[1]);
+    const matches=[...counts].map(([name, amounts]) =>
+      [name, amounts.size===1 ? [...amounts][0] : null]
+    ).filter(([,count]) => count===null || count<=100)
+      .sort((a,b)=>(a[1] ?? Infinity)-(b[1] ?? Infinity) || a[0].localeCompare(b[0],'zh-Hant'));
     const list=make('ul');
-    list.append(...matches.map(([name,count])=>make('li',name+' · 庫存 '+count)));
-    const conflicts=[...counts.values()].filter(count=>count===null).length;
-    results.replaceChildren(make('h3',selected+' 有的低庫存花（'+matches.length+' 種）'),list);
-    if (skipped || conflicts) results.append(make('p','略過 '+skipped+' 筆未填完整的資料、'+conflicts+' 種數量不一致的花。'));
-  };
+    list.append(...matches.map(([name,count]) =>
+      make('li',name+' · '+(count===null ? '庫存未確認' : '庫存 '+count))));
+    results.replaceChildren(make('h3',selected+' 有的低庫存及未確認花種（'+matches.length+' 種）'),list);
+    if (!matches.length) results.append(make('p','沒有符合的花。'));
+    if (skipped) results.append(make('p',skipped+' 筆花名尚未對上圖鑑。'));
+  }
 })();
