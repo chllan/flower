@@ -6,7 +6,7 @@
 <title>好友花種圖鑑</title>
 <link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=personal-exhibit-27"></script>
 <script defer src="./flower-cards.js?v=stock-export-1"></script>
-<script defer src="./stock-check.js?v=5"></script>
+<script defer src="./stock-check.js?v=6"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -75,7 +75,14 @@ nav{flex-wrap:wrap}
 .stock-export-status textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px}
 .stock-matches{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
 .stock-matches li{display:flex;align-items:center;gap:10px;min-height:48px;overflow-wrap:anywhere}
+.stock-match-label{flex:1;min-width:0}
+.stock-match-edit{flex:none;padding-inline:.65em;white-space:nowrap}
 #stock-results .stock-matches img{width:48px;height:48px;object-fit:contain;margin:0;flex:none;border-radius:8px}
+#stock-edit-dialog{text-align:left;max-height:90dvh;overflow:auto}
+#stock-edit-dialog img{width:72px;margin:0 0 12px}
+#stock-edit-dialog img[hidden]{display:none}
+#stock-edit-dialog .actions{display:flex;flex-wrap:wrap;gap:8px}
+#stock-edit-remove{color:#8d322b}
 #stock-rows{display:grid;gap:8px}
 .stock-row{display:grid;grid-template-columns:48px minmax(0,1fr) 72px;align-items:end;gap:8px}
 .stock-row img{width:48px;margin:0;aspect-ratio:1;object-fit:contain}
@@ -255,6 +262,20 @@ nav{flex-wrap:wrap}
   <section id="stock-results" aria-live="polite"></section>
   <div id="stock-rows"></div>
   <div class="actions"><button id="stock-add" type="button">手動補一筆</button><button id="stock-compare" type="button">比對好友</button></div>
+</dialog>
+<dialog id="stock-edit-dialog" class="flower-card-dialog" aria-labelledby="stock-edit-title">
+  <h2 id="stock-edit-title">編輯比對花名</h2>
+  <img id="stock-edit-image" alt="倉庫花朵小圖" hidden>
+  <form id="stock-edit-form">
+    <label>花名 <input id="stock-edit-name" list="stock-edit-names" required></label>
+    <datalist id="stock-edit-names"></datalist>
+    <p id="stock-edit-note"></p>
+    <div class="actions">
+      <button type="submit">儲存花名</button>
+      <button id="stock-edit-remove" type="button">從比對移除</button>
+      <button id="stock-edit-cancel" type="button">取消</button>
+    </div>
+  </form>
 </dialog>
 </body>
 </html>

@@ -7,6 +7,11 @@
   const status = $('stock-status');
   const results = $('stock-results');
   const compare = $('stock-compare');
+  const editor = $('stock-edit-dialog');
+  const editName = $('stock-edit-name');
+  const editImage = $('stock-edit-image');
+  let editingRows = [];
+  let rowId = 0;
   let references;
   let revision = 0;
   let activeWorker;
@@ -44,7 +49,7 @@
     const name = make('input');
     name.placeholder = '選花名或自行輸入';
     const list = make('datalist');
-    list.id = 'stock-names-' + rows.children.length;
+    list.id = 'stock-names-' + ++rowId;
     list.append(...candidates.map(candidate => new Option(candidate)));
     name.setAttribute('list', list.id);
     if (candidates.length) name.value = candidates[0];
@@ -61,7 +66,49 @@
     return count;
   }
   $('stock-add').onclick = () => addRow().focus();
-  rows.addEventListener('input', showMatches);
+  rows.addEventListener('input', () => showMatches());
+
+  function editMatch(name, thumbnail, sourceRows) {
+    editingRows=sourceRows;
+    editName.value=name;
+    editName.setCustomValidity('');
+    editImage.hidden=!thumbnail;
+    if (thumbnail) editImage.src=thumbnail;
+    else editImage.removeAttribute('src');
+    const suggestions=new Set(sourceRows.flatMap(row =>
+      [...row.querySelectorAll('option')].map(option => option.value)
+    ));
+    for (const flowerName of flowers.keys()) suggestions.add(flowerName);
+    $('stock-edit-names').replaceChildren(...[...suggestions].map(name => new Option(name)));
+    $('stock-edit-note').textContent=sourceRows.length>1
+      ? '這個結果合併了 '+sourceRows.length+' 格，編輯會套用到這些格子。'
+      : '這裡只編輯本次比對的結果。';
+    editor.showModal();
+    editName.select();
+  }
+
+  editName.addEventListener('input', () => editName.setCustomValidity(''));
+  $('stock-edit-form').onsubmit = event => {
+    event.preventDefault();
+    const name=canonical(editName.value);
+    if (!flowers.has(name)) {
+      editName.setCustomValidity('找不到這個花名，請輸入圖鑑中的名稱。');
+      editName.reportValidity();
+      return;
+    }
+    for (const row of editingRows) row.querySelector('input').value=name;
+    editor.close();
+    const message=flowers.get(name).owners.has(filter.value)
+      ? '花名已更正為「'+name+'」。'
+      : '已更正為「'+name+'」。這位好友的花冊沒有這朵花，因此已移出結果。';
+    showMatches(message);
+  };
+  $('stock-edit-remove').onclick = () => {
+    for (const row of editingRows) row.remove();
+    editor.close();
+    showMatches('已從這次比對移除。');
+  };
+  $('stock-edit-cancel').onclick = () => editor.close();
 
   function crop(source, x, y, w, h, scale = 1) {
     const canvas = make('canvas');
@@ -294,10 +341,10 @@
     return canvas;
   }
 
-  function showMatches() {
+  function showMatches(message='') {
     const selected=filter.value;
     if (!selected) return;
-    if (!rows.children.length) {
+    if (!rows.children.length && !message) {
       results.replaceChildren(make('p','目前沒有可比對的格子。請重新上傳截圖或手動補一筆。'));
       return;
     }
@@ -308,8 +355,9 @@
       const name=canonical(label.value);
       if (!flowers.has(name)) {skipped++;continue;}
       if (!flowers.get(name).owners.has(selected)) continue;
-      if (!counts.has(name)) counts.set(name,{amounts:new Set(), thumbnail:''});
+      if (!counts.has(name)) counts.set(name,{amounts:new Set(), thumbnail:'', sourceRows:[]});
       const match=counts.get(name);
+      match.sourceRows.push(row);
       match.thumbnail ||= row.querySelector('img')?.src || '';
       if (/^\d+$/.test(quantity.value)) {
         const amount=Number(quantity.value);
@@ -334,7 +382,11 @@
       if (count===null) unconfirmed++;
       const line=name+' · '+(count===null ? '庫存未確認' : '庫存 '+count);
       lines.push(line);
-      item.append(make('span',line));
+      const edit=make('button','編輯','stock-match-edit');
+      edit.type='button';
+      edit.setAttribute('aria-label','編輯 '+name);
+      edit.onclick=() => editMatch(name,thumbnail,counts.get(name).sourceRows);
+      item.append(make('span',line,'stock-match-label'),edit);
       list.append(item);
     }
     const title=selected+' 有的花（'+matches.length+' 種）';
@@ -352,7 +404,7 @@
     }}));
     copy.onclick=() => copyResults(copy,summary,lines);
     actions.append(capture,copy);
-    const feedback=make('div',undefined,'stock-export-status');
+    const feedback=make('div',message,'stock-export-status');
     feedback.setAttribute('role','status');
     results.replaceChildren(
       make('h3',title),
