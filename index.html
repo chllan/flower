@@ -6,7 +6,7 @@
 <title>好友花種圖鑑</title>
 <link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=personal-exhibit-27"></script>
 <script defer src="./flower-cards.js?v=stock-export-1"></script>
-<script defer src="./stock-check.js?v=9"></script>
+<script defer src="./stock-check.js?v=10"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -76,6 +76,7 @@ nav{flex-wrap:wrap}
 .stock-matches{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
 .stock-matches li{display:flex;align-items:center;gap:10px;min-height:48px;overflow-wrap:anywhere}
 .stock-match-label{flex:1;min-width:0}
+.stock-match-detail{display:block}
 .stock-match-edit{flex:none;padding-inline:.65em;white-space:nowrap}
 #stock-pending{margin-top:12px}
 #stock-pending summary{cursor:pointer;font-weight:650}
@@ -260,7 +261,7 @@ nav{flex-wrap:wrap}
   <form method="dialog"><button type="submit">關閉</button></form>
   <h2 id="stock-title"></h2>
   <label>上傳倉庫「鮮花」截圖 <input id="stock-file" type="file" accept="image/*"></label>
-  <p>請讓花朵格子完整入鏡。數量看不清楚的花也會列出，請核對候選花名。</p>
+  <p>請讓花朵格子完整入鏡。相似的花會先顯示暫判花名，點「核對」即可確認或更正。</p>
   <p id="stock-status" role="status"></p>
   <section id="stock-results" aria-live="polite"></section>
   <div id="stock-rows"></div>

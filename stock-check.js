@@ -48,7 +48,8 @@
       picture.alt = '倉庫花朵小圖';
     }
     const name = make('input');
-    name.placeholder = '選花名或自行輸入';
+    name.placeholder = candidates.length && !confirmed
+      ? '暫判：'+candidates[0] : '選花名或自行輸入';
     const list = make('datalist');
     list.id = 'stock-names-' + ++rowId;
     list.append(...candidates.map(candidate => new Option(candidate)));
@@ -212,12 +213,14 @@
     for (const [label,reference] of thumbnails) {
       const name=canonical(label);
       const flower=flowers.get(name);
-      if (!flower || (grade && flower.grade && flower.grade!==grade)) continue;
+      if (!flower) continue;
       let best=Infinity;
       for (const offsets of templateOffsets) {
         best=Math.min(best,thumbnailDistance(samples,offsets,reference,best));
       }
-      const penalty=grade && !flower.grade ? 2 : 0;
+      // Color is a ranking clue. Keep a close visual match available for review
+      // if the catalog grade is missing, different, or the border is misread.
+      const penalty=grade && flower.grade!==grade ? (flower.grade ? 4 : 1) : 0;
       scores.set(name,Math.min(scores.get(name) ?? Infinity,score(best)+penalty));
     }
     const verifiedNames=new Set();
@@ -329,7 +332,7 @@
       showMatches();
       dialog.scrollTop=0;
       compare.disabled=false;
-      status.textContent='正在辨識庫存。你可以先核對花名。';
+      status.textContent='正在辨識庫存。你可以先核對畫面上的暫判花名。';
       await Promise.race([(async () => {
         const api=await loadOCR();
         if (stopped || current!==revision) return;
@@ -351,7 +354,7 @@
           if (data.confidence >= 65 && /^\d+$/.test(count) && !inputs[i].value) inputs[i].value=count;
         }
       })(),new Promise((_,reject) => {timer=setTimeout(() => reject(new Error('庫存辨識逾時，請依小圖補填數字。')),90000);})]);
-      if (current===revision) status.textContent='花名確認後就會自動比對。庫存空白時仍會列在結果中。';
+      if (current===revision) status.textContent='可直接確認或修改暫判花名。確認後會自動比對好友花冊。';
     } catch (error) {
       if (current===revision) status.textContent=rows.children.length
         ? '庫存未辨識完成，仍可查看庫存未確認的花。' : error.message;
@@ -495,7 +498,8 @@
     }
     const title=selected+' 有的花（'+matches.length+' 種）';
     const stats='庫存 100 以下 '+(matches.length-unconfirmed)+' 種 · 庫存未確認 '+unconfirmed+' 種';
-    const note=pending.length ? pending.length+' 格花名待確認。' : '';
+    const withSuggestions=pending.filter(row => row.querySelector('option')).length;
+    const note=pending.length ? pending.length+' 格待確認，其中 '+withSuggestions+' 格有暫判花名。' : '';
     const summary=note ? [title,stats,note] : [title,stats];
     if (!matches.length) lines.push(pending.length ? '目前還沒有已確認的符合結果。' : '沒有符合的花。');
     const actions=make('div',undefined,'actions');
@@ -522,7 +526,7 @@
     if (pending.length) {
       const review=make('details');
       review.id='stock-pending';
-      review.open=pendingOpen ?? !matches.length;
+      review.open=pendingOpen ?? true;
       const pendingList=make('ul',undefined,'stock-matches');
       for (const [index,row] of pending.entries()) {
         const [label,quantity]=row.querySelectorAll('input');
@@ -534,12 +538,17 @@
           image.alt='';
           item.append(image);
         }
+        const guess=canonical(label.value || row.querySelector('option')?.value || '');
+        const guessedFlower=flowers.get(guess);
         const count=quantity.value==='' ? '庫存未確認' : '庫存 '+quantity.value;
-        const text=make('span',count,'stock-match-label');
-        const confirm=make('button','確認花名','stock-match-edit');
+        const text=make('span',undefined,'stock-match-label');
+        text.append(make('strong',guessedFlower ? guess : '花名未辨識'));
+        const ownership=guessedFlower?.owners.has(selected) ? ' · 好友花冊有這朵' : '';
+        text.append(make('small',guessedFlower ? '暫判 · '+count+ownership : count,'stock-match-detail'));
+        const confirm=make('button',guessedFlower ? '核對' : '填花名','stock-match-edit');
         confirm.type='button';
         confirm.setAttribute('aria-label','確認第 '+(index+1)+' 格花名');
-        confirm.onclick=() => editMatch(label.value,thumbnail,[row]);
+        confirm.onclick=() => editMatch(guessedFlower ? guess : label.value,thumbnail,[row]);
         item.append(text,confirm);
         pendingList.append(item);
       }
