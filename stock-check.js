@@ -20,7 +20,6 @@
   let rowId = 0;
   let references;
   let revision = 0;
-  let activeWorker;
   const width = 706;
   const height = 1536;
   const pitch = 129;
@@ -40,8 +39,6 @@
 
   dialog.addEventListener('close', () => {
     revision++;
-    activeWorker?.terminate().catch(() => {});
-    activeWorker = null;
     files.disabled = compare.disabled = false;
   });
 
@@ -68,17 +65,11 @@
         showMatches('已加入「'+corrected+'」的待發布修正。');
       }
     });
-    const count = make('input');
-    count.type = 'number';
-    count.inputMode = 'numeric';
-    count.min = '0';
     const label = make('label', '花名');
     label.append(name);
-    const amount = make('label', '庫存');
-    amount.append(count);
-    row.append(picture, label, amount, list);
+    row.append(picture, label, list);
     rows.append(row);
-    return count;
+    return name;
   }
   $('stock-add').onclick = () => addRow().focus();
   rows.addEventListener('input', () => showMatches());
@@ -434,10 +425,7 @@
           if (Math.abs(data[i]-color[0])+Math.abs(data[i+1]-color[1])+Math.abs(data[i+2]-color[2])>45) contrast++;
         }
         if (contrast < 100) continue;
-        tiles.push({
-          image:crop(screen,x+38,y,114,114),
-          number:crop(screen,x+99,y+82,42,25,4),
-        });
+        tiles.push(crop(screen,x+38,y,114,114));
       }
     }
     return tiles;
@@ -452,9 +440,6 @@
     results.replaceChildren();
     status.textContent='正在讀取倉庫截圖…';
     const url=URL.createObjectURL(file);
-    let worker;
-    let timer;
-    let stopped=false;
     try {
       const image=new Image();
       image.src=url;
@@ -483,48 +468,15 @@
       screen.getContext('2d').drawImage(image,0,0,screen.width,screen.height);
       const tiles=readTiles(screen,refs.edge);
       if (!tiles.length) throw new Error('截圖中沒有完整的花朵格子。');
-      const inputs=tiles.map(tile => addRow(tile.image,suggest(tile.image,refs)));
+      for (const tile of tiles) addRow(tile,suggest(tile,refs));
       showMatches();
       dialog.scrollTop=0;
-      compare.disabled=false;
-      status.textContent='已讀取 '+tiles.length+' 格，正在辨識庫存。你可以先核對暫判花名。';
-      await Promise.race([(async () => {
-        const api=await loadOCR();
-        if (stopped || current!==revision) return;
-        worker=await api.createWorker('eng',1,{
-          workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
-        });
-        if (stopped || current!==revision) {
-          await worker.terminate();
-          worker=null;
-          return;
-        }
-        activeWorker=worker;
-        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789'});
-        for (const [i,tile] of tiles.entries()) {
-          if (stopped || current!==revision) return;
-          const {data}=await worker.recognize(tile.number);
-          const count=data.text.trim();
-          if (current!==revision || stopped) return;
-          if (data.confidence >= 65 && /^\d+$/.test(count) && !inputs[i].value) inputs[i].value=count;
-        }
-      })(),new Promise((_,reject) => {timer=setTimeout(() => reject(new Error('庫存辨識逾時，請依小圖補填數字。')),90000);})]);
-      if (current===revision) status.textContent='已讀取 '+tiles.length+' 格。核對暫判花名後，會自動比對好友花冊。';
+      status.textContent='已讀取 '+tiles.length+' 格。核對暫判花名後，會自動比對好友花冊。';
     } catch (error) {
-      if (current===revision) status.textContent=rows.children.length
-        ? '庫存未辨識完成，仍可查看庫存未確認的花。' : error.message;
+      if (current===revision) status.textContent=error.message || '無法讀取截圖，請重新上傳。';
     } finally {
-      stopped=true;
-      clearTimeout(timer);
       URL.revokeObjectURL(url);
-      if (worker && activeWorker===worker) {
-        activeWorker=null;
-        worker.terminate().catch(() => {});
-      }
-      if (current===revision) {
-        files.disabled=compare.disabled=false;
-        if (rows.children.length) showMatches();
-      }
+      if (current===revision) files.disabled=compare.disabled=false;
     }
   };
 
@@ -564,7 +516,7 @@
     ctx.font=detailFont;
     const stats=summary.slice(1).flatMap(line => wrap(ctx,line,width-inset*2));
     const items=await Promise.all(lines.map(async (line,index) => {
-      const source=matches[index]?.[2];
+      const source=matches[index]?.[1].thumbnail;
       let picture;
       if (source) {
         picture=new Image();
@@ -610,29 +562,21 @@
       results.replaceChildren(make('p','目前沒有可比對的格子。請重新上傳截圖或手動補一筆。'));
       return;
     }
-    const counts=new Map();
+    const byName=new Map();
     const pending=[];
     for (const row of rows.children) {
-      const [label,quantity]=row.querySelectorAll('input');
-      const name=canonical(label.value);
+      const name=canonical(row.querySelector('input').value);
       if (!flowers.has(name)) {pending.push(row);continue;}
       if (!flowers.get(name).owners.has(selected)) continue;
-      if (!counts.has(name)) counts.set(name,{amounts:new Set(), thumbnail:'', sourceRows:[]});
-      const match=counts.get(name);
+      if (!byName.has(name)) byName.set(name,{thumbnail:'',sourceRows:[]});
+      const match=byName.get(name);
       match.sourceRows.push(row);
       match.thumbnail ||= row.querySelector('img')?.src || '';
-      if (/^\d+$/.test(quantity.value)) {
-        const amount=Number(quantity.value);
-        if (Number.isSafeInteger(amount)) match.amounts.add(amount);
-      }
     }
-    const matches=[...counts].map(([name, {amounts,thumbnail}]) =>
-      [name, amounts.size===1 ? [...amounts][0] : null, thumbnail]
-    ).sort((a,b)=>(a[1] ?? Infinity)-(b[1] ?? Infinity) || a[0].localeCompare(b[0],'zh-Hant'));
+    const matches=[...byName].sort(([a],[b]) => a.localeCompare(b,'zh-Hant'));
     const list=make('ul',undefined,'stock-matches');
     const lines=[];
-    let unconfirmed=0;
-    for (const [name,count,thumbnail] of matches) {
+    for (const [name,{thumbnail,sourceRows}] of matches) {
       const item=make('li');
       if (thumbnail) {
         const picture=make('img');
@@ -640,21 +584,18 @@
         picture.alt='';
         item.append(picture);
       }
-      if (count===null) unconfirmed++;
-      const line=name+' · '+(count===null ? '庫存未確認' : '庫存 '+count);
-      lines.push(line);
+      lines.push(name);
       const edit=make('button','編輯','stock-match-edit');
       edit.type='button';
       edit.setAttribute('aria-label','編輯 '+name);
-      edit.onclick=() => editMatch(name,thumbnail,counts.get(name).sourceRows);
-      item.append(make('span',line,'stock-match-label'),edit);
+      edit.onclick=() => editMatch(name,thumbnail,sourceRows);
+      item.append(make('span',name,'stock-match-label'),edit);
       list.append(item);
     }
     const title='截圖中「'+selected+'」有的花（'+matches.length+' 種）';
-    const stats='已讀到庫存 '+(matches.length-unconfirmed)+' 種 · 庫存未確認 '+unconfirmed+' 種';
     const withSuggestions=pending.filter(row => row.querySelector('option')).length;
     const note=pending.length ? pending.length+' 格待確認，其中 '+withSuggestions+' 格有暫判花名。' : '';
-    const summary=note ? [title,stats,note] : [title,stats];
+    const summary=note ? [title,note] : [title];
     if (!matches.length) lines.push(pending.length ? '目前還沒有已確認的符合結果。' : '沒有符合的花。');
     const actions=make('div',undefined,'actions');
     const capture=make('button','截圖結果');
@@ -671,7 +612,6 @@
     const pendingOpen=results.querySelector('#stock-pending')?.open;
     results.replaceChildren(
       make('h3',title),
-      make('p',stats),
       actions,
       feedback,
       list
@@ -683,7 +623,7 @@
       review.open=pendingOpen ?? true;
       const pendingList=make('ul',undefined,'stock-matches');
       for (const [index,row] of pending.entries()) {
-        const [label,quantity]=row.querySelectorAll('input');
+        const label=row.querySelector('input');
         const item=make('li');
         const thumbnail=row.querySelector('img')?.src;
         if (thumbnail) {
@@ -694,11 +634,10 @@
         }
         const guess=canonical(label.value || row.querySelector('option')?.value || '');
         const guessedFlower=flowers.get(guess);
-        const count=quantity.value==='' ? '庫存未確認' : '庫存 '+quantity.value;
         const text=make('span',undefined,'stock-match-label');
         text.append(make('strong',guessedFlower ? guess : '花名未辨識'));
         const ownership=guessedFlower?.owners.has(selected) ? ' · 好友花冊有這朵' : '';
-        text.append(make('small',guessedFlower ? '暫判 · '+count+ownership : count,'stock-match-detail'));
+        if (guessedFlower) text.append(make('small','暫判'+ownership,'stock-match-detail'));
         const confirm=make('button',guessedFlower ? '核對' : '填花名','stock-match-edit');
         confirm.type='button';
         confirm.setAttribute('aria-label','確認第 '+(index+1)+' 格花名');
