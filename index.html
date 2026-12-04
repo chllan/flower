@@ -6,7 +6,7 @@
 <title>好友花種圖鑑</title>
 <link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=personal-exhibit-27"></script>
 <script defer src="./flower-cards.js?v=stock-export-1"></script>
-<script defer src="./stock-check.js?v=6"></script>
+<script defer src="./stock-check.js?v=9"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -77,6 +77,9 @@ nav{flex-wrap:wrap}
 .stock-matches li{display:flex;align-items:center;gap:10px;min-height:48px;overflow-wrap:anywhere}
 .stock-match-label{flex:1;min-width:0}
 .stock-match-edit{flex:none;padding-inline:.65em;white-space:nowrap}
+#stock-pending{margin-top:12px}
+#stock-pending summary{cursor:pointer;font-weight:650}
+#stock-edit-form label[hidden]{display:none}
 #stock-results .stock-matches img{width:48px;height:48px;object-fit:contain;margin:0;flex:none;border-radius:8px}
 #stock-edit-dialog{text-align:left;max-height:90dvh;overflow:auto}
 #stock-edit-dialog img{width:72px;margin:0 0 12px}
@@ -267,6 +270,7 @@ nav{flex-wrap:wrap}
   <h2 id="stock-edit-title">編輯比對花名</h2>
   <img id="stock-edit-image" alt="倉庫花朵小圖" hidden>
   <form id="stock-edit-form">
+    <label>相似的花 <select id="stock-edit-candidates"></select></label>
     <label>花名 <input id="stock-edit-name" list="stock-edit-names" required></label>
     <datalist id="stock-edit-names"></datalist>
     <p id="stock-edit-note"></p>

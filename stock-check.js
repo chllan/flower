@@ -10,6 +10,7 @@
   const editor = $('stock-edit-dialog');
   const editName = $('stock-edit-name');
   const editImage = $('stock-edit-image');
+  const editCandidates = $('stock-edit-candidates');
   let editingRows = [];
   let rowId = 0;
   let references;
@@ -39,7 +40,7 @@
     files.disabled = compare.disabled = false;
   });
 
-  function addRow(tile, candidates = []) {
+  function addRow(tile, {candidates=[], confirmed=''} = {}) {
     const row = make('div', undefined, 'stock-row');
     const picture = tile ? make('img') : make('span');
     if (tile) {
@@ -52,7 +53,7 @@
     list.id = 'stock-names-' + ++rowId;
     list.append(...candidates.map(candidate => new Option(candidate)));
     name.setAttribute('list', list.id);
-    if (candidates.length) name.value = candidates[0];
+    name.value = confirmed;
     const count = make('input');
     count.type = 'number';
     count.inputMode = 'numeric';
@@ -78,6 +79,9 @@
     const suggestions=new Set(sourceRows.flatMap(row =>
       [...row.querySelectorAll('option')].map(option => option.value)
     ));
+    editCandidates.parentElement.hidden=!suggestions.size;
+    editCandidates.replaceChildren(new Option('選擇候選花名',''),
+      ...[...suggestions].map(name => new Option(name,name)));
     for (const flowerName of flowers.keys()) suggestions.add(flowerName);
     $('stock-edit-names').replaceChildren(...[...suggestions].map(name => new Option(name)));
     $('stock-edit-note').textContent=sourceRows.length>1
@@ -88,6 +92,11 @@
   }
 
   editName.addEventListener('input', () => editName.setCustomValidity(''));
+  editCandidates.onchange = () => {
+    if (!editCandidates.value) return;
+    editName.value=editCandidates.value;
+    editName.setCustomValidity('');
+  };
   $('stock-edit-form').onsubmit = event => {
     event.preventDefault();
     const name=canonical(editName.value);
@@ -118,29 +127,118 @@
     return canvas;
   }
 
-  function histogram(tile) {
-    const {data} = tile.getContext('2d').getImageData(0, 0, tile.width, tile.height);
-    const bins = new Float32Array(540);
-    let total = 0;
-    for (let i=0; i<data.length; i+=4) {
-      const r=data[i], g=data[i+1], b=data[i+2];
-      const high=Math.max(r,g,b), low=Math.min(r,g,b), delta=high-low;
-      if (!high || delta/high <= 75/255 || high >= 248) continue;
-      let hue = high===r ? (g-b)/delta : high===g ? 2+(b-r)/delta : 4+(r-g)/delta;
-      if (hue<0) hue+=6;
-      bins[Math.floor(hue*3)*30 + Math.floor(delta/high*255/256*6)*5 + Math.floor(high/256*5)]++;
-      total++;
+  const thumbnailSize=36;
+  const sampleGrid=12;
+
+  function sampleCoordinates() {
+    const points=[];
+    for (let row=0;row<sampleGrid;row++) {
+      for (let col=0;col<sampleGrid;col++) {
+        // Ignore the lower-right corner where the warehouse draws the count.
+        if (row>=8 && col>=8) continue;
+        points.push([(col+.5)/sampleGrid,(row+.5)/sampleGrid]);
+      }
     }
-    return bins.map(n => Math.sqrt(n / (total || 1)));
+    return points;
   }
 
-  function suggest(tile, refs) {
-    const bins = histogram(tile);
-    const scores = refs.map(([name, features, warehouse]) => {
-      const score = features.reduce((sum,[i,v]) => sum + bins[i]*v, 0);
-      return [canonical(name), score + (warehouse && score > .78 ? .12 : 0)];
-    }).sort((a,b) => b[1]-a[1]);
-    return [...new Set(scores.slice(0, 16).map(([name]) => name))].slice(0, 10);
+  const samplePoints=sampleCoordinates();
+  const warehouseOffsets=samplePoints.map(([x,y]) =>
+    (Math.floor((.12+y*.76)*thumbnailSize)*thumbnailSize+
+      Math.floor((.12+x*.76)*thumbnailSize))*3
+  );
+  const templateOffsets=[];
+  // The two screens position and scale the same flower slightly differently.
+  for (const size of [.68,.76,.84,.92]) {
+    for (const centerX of [.46,.5,.54]) {
+      for (const centerY of [.46,.51,.56]) {
+        templateOffsets.push(samplePoints.map(([x,y]) =>
+          Math.floor((centerY+(y-.5)*size)*thumbnailSize)*thumbnailSize*3+
+          Math.floor((centerX+(x-.5)*size)*thumbnailSize)*3
+        ));
+      }
+    }
+  }
+
+  function warehouseGrade(pixels) {
+    // Look at both top corners inside the frame, away from the flower and count.
+    const cornerGrades=[6,25].map(left => {
+      const votes=new Map();
+      for (let y=5;y<=8;y++) {
+        for (let x=left;x<left+5;x++) {
+          const i=(y*thumbnailSize+x)*4;
+          const [r,g,b]=[pixels[i],pixels[i+1],pixels[i+2]];
+          let grade='';
+          if (g>=195 && r>=150 && g-r>=12 && g-b>=18) grade='凡品';
+          else if (b>=230 && g-r>=15 && b-g>=9) grade='普通';
+          else if (b>=235 && r-g>=10 && b-r>=15) grade='珍品';
+          else if (r>=235 && r-g>=25 && g-b>=28) grade='華品';
+          if (grade) votes.set(grade,(votes.get(grade) ?? 0)+1);
+        }
+      }
+      return [...votes].find(([,count]) => count>=14)?.[0] ?? '';
+    });
+    return cornerGrades[0]===cornerGrades[1] ? cornerGrades[0] : '';
+  }
+
+  function thumbnailDistance(samples, offsets, reference, limit=Infinity) {
+    let distance=0;
+    for (let i=0;i<samples.length && distance<limit;i++) {
+      const {r,g,b,chroma,weight}=samples[i];
+      const offset=offsets[i];
+      const red=reference.charCodeAt(offset);
+      const green=reference.charCodeAt(offset+1);
+      const blue=reference.charCodeAt(offset+2);
+      const spread=Math.max(red,green,blue)-Math.min(red,green,blue);
+      distance+=weight*(.8/3*(Math.abs(r-red)+Math.abs(g-green)+Math.abs(b-blue))+.2*Math.abs(chroma-spread));
+    }
+    return distance;
+  }
+
+  function suggest(tile, {thumbnails,warehouse}) {
+    const thumbnail=crop(tile,0,0,tile.width,tile.height,thumbnailSize/tile.width);
+    const pixels=thumbnail.getContext('2d').getImageData(0,0,thumbnailSize,thumbnailSize).data;
+    const grade=warehouseGrade(pixels);
+    const samples=warehouseOffsets.map(offset => {
+      const i=offset/3*4;
+      const [r,g,b]=[pixels[i],pixels[i+1],pixels[i+2]];
+      const low=Math.min(r,g,b);
+      const chroma=Math.max(r,g,b)-low;
+      return {r,g,b,chroma,weight:1+1.5*(chroma>39)+(low<170)};
+    });
+    const totalWeight=samples.reduce((sum,sample) => sum+sample.weight,0);
+    const score=distance => distance/totalWeight*100/255;
+    const scores=new Map();
+    for (const [label,reference] of thumbnails) {
+      const name=canonical(label);
+      const flower=flowers.get(name);
+      if (!flower || (grade && flower.grade && flower.grade!==grade)) continue;
+      let best=Infinity;
+      for (const offsets of templateOffsets) {
+        best=Math.min(best,thumbnailDistance(samples,offsets,reference,best));
+      }
+      const penalty=grade && !flower.grade ? 2 : 0;
+      scores.set(name,Math.min(scores.get(name) ?? Infinity,score(best)+penalty));
+    }
+    const verifiedNames=new Set();
+    for (const [label,verifiedGrade,reference] of warehouse) {
+      const name=canonical(label);
+      const flower=flowers.get(name);
+      if (!flower || grade!==verifiedGrade || (flower.grade && flower.grade!==verifiedGrade)) continue;
+      const distance=score(thumbnailDistance(samples,warehouseOffsets,reference));
+      if (distance<=3.5) {
+        verifiedNames.add(name);
+        scores.set(name,Math.min(scores.get(name) ?? Infinity,distance));
+      }
+    }
+    const ranked=[...scores].sort((a,b) => a[1]-b[1]);
+    const [first,second]=ranked;
+    // A candidate needs both a close match and a clear lead over other names.
+    const confident=first?.[1]<=9 && second?.[1]-first[1]>=1.8;
+    const gradeMatches=!grade || flowers.get(first?.[0])?.grade===grade;
+    const confirmed=first && ((confident && gradeMatches) ||
+      (verifiedNames.has(first[0]) && (second?.[1] ?? Infinity)-first[1]>=1.8)) ? first[0] : '';
+    return {confirmed,candidates:ranked.slice(0,10).map(([name]) => name)};
   }
 
   function readTiles(screen, edge) {
@@ -181,7 +279,6 @@
         if (contrast < 100) continue;
         tiles.push({
           image:crop(screen,x+38,y,114,114),
-          flower,
           number:crop(screen,x+99,y+82,42,25,4),
         });
       }
@@ -208,9 +305,16 @@
       if (Math.abs(image.naturalWidth/image.naturalHeight-width/height)>.025) {
         throw new Error('請上傳完整的直式倉庫截圖。');
       }
-      references ??= fetch('./stock-refs.json?v=1').then(response => {
+      references ??= fetch('./stock-refs.json?v=4').then(response => {
         if (!response.ok) throw new Error('無法載入花名參考資料。');
         return response.json();
+      }).then(({edge,thumbnails,warehouse}) => {
+        if (!Array.isArray(thumbnails) || !Array.isArray(warehouse)) throw new Error('花名參考資料版本不符，請重新整理後再試。');
+        return {
+          edge,
+          thumbnails:thumbnails.map(([name,data]) => [name,atob(data)]),
+          warehouse:warehouse.map(([name,grade,data]) => [name,grade,atob(data)]),
+        };
       }).catch(error => {references=null;throw error;});
       const refs=await references;
       if (current!==revision) return;
@@ -221,11 +325,11 @@
       screen.getContext('2d').drawImage(image,0,0,screen.width,screen.height);
       const tiles=readTiles(screen,refs.edge);
       if (!tiles.length) throw new Error('截圖中沒有完整的花朵格子。');
-      const inputs=tiles.map(tile => addRow(tile.image,suggest(tile.flower,refs.flowers)));
+      const inputs=tiles.map(tile => addRow(tile.image,suggest(tile.image,refs)));
       showMatches();
       dialog.scrollTop=0;
       compare.disabled=false;
-      status.textContent='正在辨識庫存。未確認的花已列在結果中。';
+      status.textContent='正在辨識庫存。你可以先核對花名。';
       await Promise.race([(async () => {
         const api=await loadOCR();
         if (stopped || current!==revision) return;
@@ -247,7 +351,7 @@
           if (data.confidence >= 65 && /^\d+$/.test(count) && !inputs[i].value) inputs[i].value=count;
         }
       })(),new Promise((_,reject) => {timer=setTimeout(() => reject(new Error('庫存辨識逾時，請依小圖補填數字。')),90000);})]);
-      if (current===revision) status.textContent='請核對候選花名。庫存空白時仍會列在結果中。';
+      if (current===revision) status.textContent='花名確認後就會自動比對。庫存空白時仍會列在結果中。';
     } catch (error) {
       if (current===revision) status.textContent=rows.children.length
         ? '庫存未辨識完成，仍可查看庫存未確認的花。' : error.message;
@@ -349,11 +453,11 @@
       return;
     }
     const counts=new Map();
-    let skipped=0;
+    const pending=[];
     for (const row of rows.children) {
       const [label,quantity]=row.querySelectorAll('input');
       const name=canonical(label.value);
-      if (!flowers.has(name)) {skipped++;continue;}
+      if (!flowers.has(name)) {pending.push(row);continue;}
       if (!flowers.get(name).owners.has(selected)) continue;
       if (!counts.has(name)) counts.set(name,{amounts:new Set(), thumbnail:'', sourceRows:[]});
       const match=counts.get(name);
@@ -391,9 +495,9 @@
     }
     const title=selected+' 有的花（'+matches.length+' 種）';
     const stats='庫存 100 以下 '+(matches.length-unconfirmed)+' 種 · 庫存未確認 '+unconfirmed+' 種';
-    const note=skipped ? skipped+' 筆花名尚未對上圖鑑。' : '';
+    const note=pending.length ? pending.length+' 格花名待確認。' : '';
     const summary=note ? [title,stats,note] : [title,stats];
-    if (!matches.length) lines.push('沒有符合的花。');
+    if (!matches.length) lines.push(pending.length ? '目前還沒有已確認的符合結果。' : '沒有符合的花。');
     const actions=make('div',undefined,'actions');
     const capture=make('button','截圖結果');
     const copy=make('button','拷貝清單');
@@ -406,6 +510,7 @@
     actions.append(capture,copy);
     const feedback=make('div',message,'stock-export-status');
     feedback.setAttribute('role','status');
+    const pendingOpen=results.querySelector('#stock-pending')?.open;
     results.replaceChildren(
       make('h3',title),
       make('p',stats),
@@ -414,6 +519,32 @@
       list
     );
     if (!matches.length) results.append(make('p',lines[0]));
-    if (note) results.append(make('p',note));
+    if (pending.length) {
+      const review=make('details');
+      review.id='stock-pending';
+      review.open=pendingOpen ?? !matches.length;
+      const pendingList=make('ul',undefined,'stock-matches');
+      for (const [index,row] of pending.entries()) {
+        const [label,quantity]=row.querySelectorAll('input');
+        const item=make('li');
+        const thumbnail=row.querySelector('img')?.src;
+        if (thumbnail) {
+          const image=make('img');
+          image.src=thumbnail;
+          image.alt='';
+          item.append(image);
+        }
+        const count=quantity.value==='' ? '庫存未確認' : '庫存 '+quantity.value;
+        const text=make('span',count,'stock-match-label');
+        const confirm=make('button','確認花名','stock-match-edit');
+        confirm.type='button';
+        confirm.setAttribute('aria-label','確認第 '+(index+1)+' 格花名');
+        confirm.onclick=() => editMatch(label.value,thumbnail,[row]);
+        item.append(text,confirm);
+        pendingList.append(item);
+      }
+      review.append(make('summary',note),pendingList);
+      results.append(review);
+    }
   }
 })();
