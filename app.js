@@ -778,7 +778,7 @@ $('admin-logout').onclick = () => {
 };
 
 const sharedApi = 'https://api.github.com/repos/chllan/flower/contents/flower-shared-data.json';
-const emptyShared = () => ({version:1, records:[], replacedFriends:[], flowerRenames:new Map(), flowerGrades:new Map()});
+const emptyShared = () => ({version:1, records:[], replacedFriends:[], flowerRenames:new Map(), flowerGrades:new Map(), stockCorrections:[]});
 let sharedData = emptyShared();
 const seedRecords = [
   ...seed.friends.map(friend => ({friend, flower:''})),
@@ -865,7 +865,15 @@ function parseShared(data) {
     throw new Error('共用花種品級的格式有誤。');
   }
   const flowerGrades = new Map(grades.map(([name, grade]) => [exact(name), grade === '普品' ? '普通' : grade]));
-  return {version:1, records:data.records, replacedFriends:replacedFriends.map(exact), flowerRenames, flowerGrades};
+  const stockCorrections = data.stockCorrections ?? [];
+  if (!Array.isArray(stockCorrections) || stockCorrections.length > 500 ||
+      stockCorrections.some(entry => !Array.isArray(entry) || entry.length !== 3 ||
+        typeof entry[0] !== 'string' || !entry[0].trim() || entry[0].length > 80 ||
+        (entry[1] !== '' && !flowerGradeOrder.has(entry[1])) ||
+        typeof entry[2] !== 'string' || !/^[A-Za-z0-9+/]{512}$/.test(entry[2]))) {
+    throw new Error('共用辨識修正的格式有誤。');
+  }
+  return {version:1, records:data.records, replacedFriends:replacedFriends.map(exact), flowerRenames, flowerGrades, stockCorrections};
 }
 
 async function refreshShared() {
@@ -925,7 +933,8 @@ async function publishRecords(extra = [], edit) {
         throw new Error('無法讀取 GitHub 資料，請確認權杖和 repo 權限。');
       }
       const replacedFriends = new Set(remote.replacedFriends);
-      let records = edit?.cardName ? remote.records : effectiveRecords(remote, readRecords(), extra);
+      let records = edit?.cardName || edit?.mergeStockCorrections
+        ? remote.records : effectiveRecords(remote, readRecords(), extra);
       const flowerRenames = edit?.oldName ? applyFlowerRename(remote, records, edit) : remote.flowerRenames;
       if (edit?.friend) {
         records = applyFriendEdit(records, replacedFriends,
@@ -939,13 +948,17 @@ async function publishRecords(extra = [], edit) {
         }
         flowerGrades.set(name, edit.grade);
       }
-      const data = {version:1, records, replacedFriends:[...replacedFriends], flowerRenames, flowerGrades};
+      const stockCorrections = edit?.mergeStockCorrections
+        ? edit.mergeStockCorrections(remote.stockCorrections)
+        : remote.stockCorrections;
+      const data = {version:1, records, replacedFriends:[...replacedFriends], flowerRenames, flowerGrades, stockCorrections};
       if (edit?.oldName) data.records = effectiveRecords(data, []);
       const response = await fetch(sharedApi, {
         method:'PUT',
         headers:{...headers,'Content-Type':'application/json'},
         signal:AbortSignal.timeout(20000),
-        body:JSON.stringify({message:'Update shared flower inventory',branch:'main',sha,content:encodeShared(data)}),
+        body:JSON.stringify({message:edit?.mergeStockCorrections ? 'Update shared flower recognition' : 'Update shared flower inventory',
+          branch:'main',sha,content:encodeShared(data)}),
       });
       if (response.ok) {
         sharedRevision++;

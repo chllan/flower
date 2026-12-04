@@ -11,6 +11,11 @@
   const editName = $('stock-edit-name');
   const editImage = $('stock-edit-image');
   const editCandidates = $('stock-edit-candidates');
+  const publishCorrections = $('stock-publish-corrections');
+  const publishStatus = $('stock-publish-status');
+  const rowSamples = new WeakMap();
+  const correctionKey = 'flower-stock-corrections-v1';
+  let corrections;
   let editingRows = [];
   let rowId = 0;
   let references;
@@ -40,8 +45,9 @@
     files.disabled = compare.disabled = false;
   });
 
-  function addRow(tile, {candidates=[], confirmed=''} = {}) {
+  function addRow(tile, {candidates=[], confirmed='', sample} = {}) {
     const row = make('div', undefined, 'stock-row');
+    if (sample) rowSamples.set(row,sample);
     const picture = tile ? make('img') : make('span');
     if (tile) {
       picture.src = tile.toDataURL();
@@ -55,6 +61,13 @@
     list.append(...candidates.map(candidate => new Option(candidate)));
     name.setAttribute('list', list.id);
     name.value = confirmed;
+    if (sample) name.addEventListener('change', () => {
+      const corrected=canonical(name.value);
+      if (flowers.has(corrected)) {
+        rememberCorrection(corrected,sample);
+        showMatches('已加入「'+corrected+'」的待發布修正。');
+      }
+    });
     const count = make('input');
     count.type = 'number';
     count.inputMode = 'numeric';
@@ -87,7 +100,9 @@
     $('stock-edit-names').replaceChildren(...[...suggestions].map(name => new Option(name)));
     $('stock-edit-note').textContent=sourceRows.length>1
       ? '這個結果合併了 '+sourceRows.length+' 格，編輯會套用到這些格子。'
-      : '這裡只編輯本次比對的結果。';
+      : rowSamples.has(sourceRows[0])
+        ? '儲存後會加入待發布修正。管理員發布後，其他裝置也能沿用。'
+        : '這裡只編輯本次比對的結果。';
     editor.showModal();
     editName.select();
   }
@@ -107,11 +122,13 @@
       return;
     }
     for (const row of editingRows) row.querySelector('input').value=name;
+    const sample=editingRows.length===1 ? rowSamples.get(editingRows[0]) : undefined;
+    if (sample) rememberCorrection(name,sample);
     editor.close();
     const message=flowers.get(name).owners.has(filter.value)
       ? '花名已更正為「'+name+'」。'
       : '已更正為「'+name+'」。這位好友的花冊沒有這朵花，因此已移出結果。';
-    showMatches(message);
+    showMatches(message+(sample ? ' 已加入待發布修正。' : ''));
   };
   $('stock-edit-remove').onclick = () => {
     for (const row of editingRows) row.remove();
@@ -148,6 +165,106 @@
     (Math.floor((.12+y*.76)*thumbnailSize)*thumbnailSize+
       Math.floor((.12+x*.76)*thumbnailSize))*3
   );
+
+  function readCorrections() {
+    try {
+      const saved=JSON.parse(localStorage.getItem(correctionKey));
+      if (Array.isArray(saved)) {
+        return saved.slice(0,120).filter(entry => Array.isArray(entry) &&
+          typeof entry[0]==='string' && entry[0].trim() && entry[0].length<=80 &&
+          (entry[1]==='' || flowerGradeOrder.has(entry[1])) &&
+          typeof entry[2]==='string' && /^[A-Za-z0-9+/]{512}$/.test(entry[2]))
+          .map(([name,grade,data]) => [name,grade,atob(data)]);
+      }
+    } catch { /* Recognition is still available when browser storage is disabled. */ }
+    return [];
+  }
+
+  function correctionDistance(sample, reference) {
+    let difference=0;
+    for (let i=0;i<sample.length;i++) {
+      difference+=Math.abs(sample.charCodeAt(i)-reference.charCodeAt(i));
+    }
+    return difference/sample.length;
+  }
+
+  function distinctCorrections(previous, newest) {
+    return previous.filter(([,grade,reference]) => !newest.some(([,newGrade,sample]) =>
+      (!grade || !newGrade || grade===newGrade) && correctionDistance(sample,reference)<=5
+    ));
+  }
+
+  function encodeCorrections(entries) {
+    return entries.map(([label,grade,colors]) => [label,grade,btoa(colors)]);
+  }
+
+  function persistCorrections() {
+    try {
+      localStorage.setItem(correctionKey,JSON.stringify(encodeCorrections(corrections)));
+    } catch { /* Keep the pending corrections in this tab if browser storage is blocked. */ }
+  }
+
+  function updateCorrectionButton() {
+    corrections ??= readCorrections();
+    publishCorrections.hidden=!adminToken || !corrections.length;
+    publishCorrections.textContent='發布辨識修正（'+corrections.length+'）';
+  }
+
+  function rememberCorrection(name, {grade,colors}) {
+    corrections ??= readCorrections();
+    const newest=[[name,grade,colors]];
+    corrections=[...newest,...distinctCorrections(corrections,newest)].slice(0,120);
+    persistCorrections();
+    updateCorrectionButton();
+  }
+
+  document.addEventListener('flower-admin-updated', updateCorrectionButton);
+  updateCorrectionButton();
+  publishCorrections.onclick = async () => {
+    if (!adminToken || publishCorrections.disabled || !corrections.length) return;
+    const pending=[...corrections];
+    const published=new Set(pending);
+    publishCorrections.disabled=true;
+    publishStatus.hidden=false;
+    publishStatus.textContent='正在發布辨識修正…';
+    try {
+      await publishRecords([], {mergeStockCorrections: existing => {
+        const decoded=existing.map(([name,grade,data]) => [name,grade,atob(data)]);
+        return encodeCorrections([...pending,...distinctCorrections(decoded,pending)].slice(0,500));
+      }});
+      corrections=corrections.filter(entry => !published.has(entry));
+      persistCorrections();
+      publishStatus.textContent='辨識修正已發布，其他裝置載入最新共用資料後即可使用。';
+    } catch (error) {
+      publishStatus.textContent=error.message || '發布失敗，待發布的修正已保留。';
+    } finally {
+      publishCorrections.disabled=false;
+      updateCorrectionButton();
+    }
+  };
+
+  let loadedSharedCorrections;
+  let decodedSharedCorrections=[];
+  function rememberedFlower({grade,colors}) {
+    corrections ??= readCorrections();
+    if (loadedSharedCorrections!==sharedData.stockCorrections) {
+      loadedSharedCorrections=sharedData.stockCorrections;
+      decodedSharedCorrections=loadedSharedCorrections.map(([name,rank,data]) => [name,rank,atob(data)]);
+    }
+    return closestCorrection(corrections,grade,colors) || closestCorrection(decodedSharedCorrections,grade,colors);
+  }
+
+  function closestCorrection(entries, grade, colors) {
+    const distances=new Map();
+    for (const [label,referenceGrade,reference] of entries) {
+      const name=canonical(label);
+      if (!flowers.has(name) || (grade && referenceGrade && grade!==referenceGrade)) continue;
+      const distance=correctionDistance(colors,reference);
+      distances.set(name,Math.min(distance,distances.get(name) ?? Infinity));
+    }
+    const [first,second]=[...distances].sort((a,b) => a[1]-b[1]);
+    return first && first[1]<=9 && (second?.[1] ?? Infinity)-first[1]>=3 ? first[0] : '';
+  }
   const templateOffsets=[];
   // The two screens position and scale the same flower slightly differently.
   for (const size of [.68,.76,.84,.92]) {
@@ -207,6 +324,8 @@
       const chroma=Math.max(r,g,b)-low;
       return {r,g,b,chroma,weight:1+1.5*(chroma>39)+(low<170)};
     });
+    const sample={grade,colors:samples.map(({r,g,b}) => String.fromCharCode(r,g,b)).join('')};
+    const remembered=rememberedFlower(sample);
     const totalWeight=samples.reduce((sum,sample) => sum+sample.weight,0);
     const score=distance => distance/totalWeight*100/255;
     const scores=new Map();
@@ -239,9 +358,11 @@
     // A candidate needs both a close match and a clear lead over other names.
     const confident=first?.[1]<=9 && second?.[1]-first[1]>=1.8;
     const gradeMatches=!grade || flowers.get(first?.[0])?.grade===grade;
-    const confirmed=first && ((confident && gradeMatches) ||
+    const automatic=first && ((confident && gradeMatches) ||
       (verifiedNames.has(first[0]) && (second?.[1] ?? Infinity)-first[1]>=1.8)) ? first[0] : '';
-    return {confirmed,candidates:ranked.slice(0,10).map(([name]) => name)};
+    const confirmed=remembered || automatic;
+    const candidates=[...new Set([remembered,...ranked.map(([name]) => name)].filter(Boolean))].slice(0,10);
+    return {confirmed,candidates,sample};
   }
 
   function readTiles(screen, edge) {
@@ -320,6 +441,7 @@
         };
       }).catch(error => {references=null;throw error;});
       const refs=await references;
+      await initialSharedLoad;
       if (current!==revision) return;
       const screen=make('canvas');
       screen.width=width;
