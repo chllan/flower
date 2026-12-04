@@ -6,7 +6,7 @@
 <title>好友花種圖鑑</title>
 <link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=stock-shared-1"></script>
 <script defer src="./flower-cards.js?v=stock-export-1"></script>
-<script defer src="./stock-check.js?v=12"></script>
+<script defer src="./stock-check.js?v=14"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
 .flower-card-button img{width:42px;height:42px;object-fit:cover}
@@ -148,7 +148,7 @@ nav{flex-wrap:wrap}
         <label>選擇好友<select id="filter"><option value="">所有好友</option></select></label>
         <label>搜尋好友<input id="friend-filter-search" type="search" placeholder="輸入部分名字" autocomplete="off"></label>
         <span id="friend-filter-status" role="status"></span>
-        <button id="stock-open" type="button" hidden>比對低庫存</button>
+        <button id="stock-open" type="button" hidden>比對倉庫截圖</button>
         <button id="friend-exhibit" type="button" aria-pressed="false" hidden>個人花展</button>
       </div>
       <div class="grade-filter"><span id="catalog-grade-label">品級</span><select aria-labelledby="catalog-grade-label" id="catalog-grade"><option value="">全部品級</option><option>仙品</option><option>華品</option><option>珍品</option><option>普通</option><option>凡品</option><option value="ungraded">未分類</option></select><div class="grade-options" role="group" aria-labelledby="catalog-grade-label" hidden></div></div>

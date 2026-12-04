@@ -33,7 +33,7 @@
 
   open.onclick = () => {
     if (!filter.value) return;
-    $('stock-title').textContent = '比對「' + filter.value + '」的低庫存花';
+    $('stock-title').textContent = '比對倉庫截圖與「' + filter.value + '」的花冊';
     dialog.showModal();
     if (rows.children.length) showMatches();
   };
@@ -386,12 +386,45 @@
       for (let row=0; row<5; row++) score+=edgeDistance(0,y+row*pitch);
       if (score<best) {best=score;start=y;}
     }
-    if (best/5 > 20) throw new Error('找不到鮮花倉庫格子。請使用與範例相同的直式五欄截圖。');
+    const useFrameContrast=best/5>20;
+    if (useFrameContrast) {
+      // The thin dark rim stays visible when the interior differs from the
+      // reference screenshot. Confirm the outline across the repeated grid.
+      function scanline(x,y) {
+        let brightness=0;
+        for (const dx of [66,80,94,108,122]) {
+          brightness+=pixels[(y*width+x+dx)*4+1];
+        }
+        return brightness/5;
+      }
+      function rimContrast(x,y) {
+        const rim=Math.min(scanline(x,y-1),scanline(x,y),scanline(x,y+1));
+        return Math.min(scanline(x,y-3),scanline(x,y+3))-rim;
+      }
+      let strongest=0;
+      for (let y=322;y<322+pitch;y++) {
+        let supportedRows=0;
+        let score=0;
+        for (let top=y;top+114<=1156;top+=pitch) {
+          const strengths=[0,1,2,3,4].map(col => rimContrast(col*pitch,top)).sort((a,b) => a-b);
+          const typical=strengths[2];
+          if (typical>=30) {
+            supportedRows++;
+            score+=typical;
+          }
+        }
+        if (supportedRows>=3 && score>strongest) {
+          strongest=score;
+          start=y;
+        }
+      }
+      if (!strongest) throw new Error('找不到鮮花倉庫格子。請上傳遊戲中「倉庫 → 鮮花」的完整直式截圖。');
+    }
     const tiles = [];
     for (let y=start; y+114<=1156; y+=pitch) {
       for (let col=0; col<5; col++) {
         const x=col*pitch;
-        if (edgeDistance(x,y)>38) continue;
+        if (!useFrameContrast && edgeDistance(x,y)>38) continue;
         const flower = crop(screen,x+51,y+15,86,79);
         const {data} = flower.getContext('2d').getImageData(0,0,86,79);
         // Empty slots have a uniform beige background.
@@ -454,7 +487,7 @@
       showMatches();
       dialog.scrollTop=0;
       compare.disabled=false;
-      status.textContent='正在辨識庫存。你可以先核對畫面上的暫判花名。';
+      status.textContent='已讀取 '+tiles.length+' 格，正在辨識庫存。你可以先核對暫判花名。';
       await Promise.race([(async () => {
         const api=await loadOCR();
         if (stopped || current!==revision) return;
@@ -476,7 +509,7 @@
           if (data.confidence >= 65 && /^\d+$/.test(count) && !inputs[i].value) inputs[i].value=count;
         }
       })(),new Promise((_,reject) => {timer=setTimeout(() => reject(new Error('庫存辨識逾時，請依小圖補填數字。')),90000);})]);
-      if (current===revision) status.textContent='可直接確認或修改暫判花名。確認後會自動比對好友花冊。';
+      if (current===revision) status.textContent='已讀取 '+tiles.length+' 格。核對暫判花名後，會自動比對好友花冊。';
     } catch (error) {
       if (current===revision) status.textContent=rows.children.length
         ? '庫存未辨識完成，仍可查看庫存未確認的花。' : error.message;
@@ -595,8 +628,7 @@
     }
     const matches=[...counts].map(([name, {amounts,thumbnail}]) =>
       [name, amounts.size===1 ? [...amounts][0] : null, thumbnail]
-    ).filter(([,count]) => count===null || count<=100)
-      .sort((a,b)=>(a[1] ?? Infinity)-(b[1] ?? Infinity) || a[0].localeCompare(b[0],'zh-Hant'));
+    ).sort((a,b)=>(a[1] ?? Infinity)-(b[1] ?? Infinity) || a[0].localeCompare(b[0],'zh-Hant'));
     const list=make('ul',undefined,'stock-matches');
     const lines=[];
     let unconfirmed=0;
@@ -618,8 +650,8 @@
       item.append(make('span',line,'stock-match-label'),edit);
       list.append(item);
     }
-    const title=selected+' 有的花（'+matches.length+' 種）';
-    const stats='庫存 100 以下 '+(matches.length-unconfirmed)+' 種 · 庫存未確認 '+unconfirmed+' 種';
+    const title='截圖中「'+selected+'」有的花（'+matches.length+' 種）';
+    const stats='已讀到庫存 '+(matches.length-unconfirmed)+' 種 · 庫存未確認 '+unconfirmed+' 種';
     const withSuggestions=pending.filter(row => row.querySelector('option')).length;
     const note=pending.length ? pending.length+' 格待確認，其中 '+withSuggestions+' 格有暫判花名。' : '';
     const summary=note ? [title,stats,note] : [title,stats];
@@ -629,7 +661,7 @@
     const copy=make('button','拷貝清單');
     capture.type=copy.type='button';
     capture.onclick=() => document.dispatchEvent(new CustomEvent('flower-stock-capture',{detail:{
-      filename:selected+'-低庫存比對',
+      filename:selected+'-倉庫截圖比對',
       render:wrap => renderResults(summary,lines,matches,wrap),
     }}));
     copy.onclick=() => copyResults(copy,summary,lines);
