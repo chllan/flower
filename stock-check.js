@@ -607,10 +607,7 @@
       tiles.forEach((item,column) => {
         const x=inset+column*(tileWidth+gap);
         const center=x+tileWidth/2;
-        ctx.fillStyle='#fff';
-        ctx.fillRect(x,y,tileWidth,height);
         if (item.picture) ctx.drawImage(item.picture,center-pictureSize/2,y+10,pictureSize,pictureSize);
-        ctx.fillStyle='#243a30';
         item.lines.forEach((line,index) => ctx.fillText(line,center,y+pictureSize+18+index*32));
       });
       y+=height+gap;
