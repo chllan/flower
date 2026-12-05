@@ -6,7 +6,7 @@
   const rows = $('stock-rows');
   const status = $('stock-status');
   const results = $('stock-results');
-  const compare = $('stock-compare');
+  const compareFriend = $('stock-friend');
   const editor = $('stock-edit-dialog');
   const editName = $('stock-edit-name');
   const editImage = $('stock-edit-image');
@@ -24,25 +24,31 @@
   const height = 1536;
   const pitch = 129;
 
-  function updateEntry() {
-    open.hidden = !filter.value;
+  function refreshCompareFriends() {
+    selectOptions(compareFriend,friends);
+    compareFriend.disabled=files.disabled || !rows.children.length;
   }
-  document.addEventListener('flower-collection-updated', updateEntry);
-  updateEntry();
+  document.addEventListener('flower-collection-updated', () => {
+    refreshCompareFriends();
+    if (dialog.open && rows.children.length) showMatches();
+  });
 
   open.onclick = () => {
-    if (!filter.value) return;
-    $('stock-title').textContent = '比對倉庫截圖與「' + filter.value + '」的花冊';
+    refreshCompareFriends();
     dialog.showModal();
     if (rows.children.length) showMatches();
   };
+  compareFriend.onchange = () => showMatches();
 
   dialog.addEventListener('close', () => {
     revision++;
-    files.disabled = compare.disabled = false;
+    if (files.disabled) files.value='';
+    files.disabled = false;
+    $('stock-add').disabled=false;
+    compareFriend.disabled=!rows.children.length;
   });
 
-  function addRow(tile, {candidates=[], confirmed='', sample} = {}) {
+  function addRow(tile, {candidates=[], confirmed='', sample} = {}, destination=rows) {
     const row = make('div', undefined, 'stock-row');
     if (sample) rowSamples.set(row,sample);
     const picture = tile ? make('img') : make('span');
@@ -68,10 +74,13 @@
     const label = make('label', '花名');
     label.append(name);
     row.append(picture, label, list);
-    rows.append(row);
+    destination.append(row);
     return name;
   }
-  $('stock-add').onclick = () => addRow().focus();
+  $('stock-add').onclick = () => {
+    addRow().focus();
+    showMatches();
+  };
   rows.addEventListener('input', () => showMatches());
 
   function editMatch(name, thumbnail, sourceRows) {
@@ -116,7 +125,7 @@
     const sample=editingRows.length===1 ? rowSamples.get(editingRows[0]) : undefined;
     if (sample) rememberCorrection(name,sample);
     editor.close();
-    const message=flowers.get(name).owners.has(filter.value)
+    const message=!compareFriend.value || flowers.get(name).owners.has(compareFriend.value)
       ? '花名已更正為「'+name+'」。'
       : '已更正為「'+name+'」。這位好友的花冊沒有這朵花，因此已移出結果。';
     showMatches(message+(sample ? ' 已加入待發布修正。' : ''));
@@ -431,22 +440,37 @@
     return tiles;
   }
 
-  files.onchange = async () => {
-    const file=files.files[0];
-    if (!file) return;
-    const current=++revision;
-    files.disabled=compare.disabled=true;
-    rows.replaceChildren();
-    results.replaceChildren();
-    status.textContent='正在讀取倉庫截圖…';
+  async function readScreenshot(file, edge) {
     const url=URL.createObjectURL(file);
     try {
       const image=new Image();
       image.src=url;
       await image.decode();
       if (Math.abs(image.naturalWidth/image.naturalHeight-width/height)>.025) {
-        throw new Error('請上傳完整的直式倉庫截圖。');
+        throw new Error('請使用完整的直式倉庫截圖。');
       }
+      const screen=make('canvas');
+      screen.width=width;
+      // Grid cells scale with the screen width. Preserve their proportions on taller phones.
+      screen.height=Math.round(image.naturalHeight*width/image.naturalWidth);
+      screen.getContext('2d').drawImage(image,0,0,screen.width,screen.height);
+      const tiles=readTiles(screen,edge);
+      if (!tiles.length) throw new Error('截圖中沒有完整的花朵格子。');
+      return tiles;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  files.onchange = async () => {
+    const batch=[...files.files];
+    if (!batch.length) return;
+    const current=++revision;
+    files.disabled=compareFriend.disabled=true;
+    const add=$('stock-add');
+    add.disabled=true;
+    status.textContent='準備讀取 '+batch.length+' 張倉庫截圖…';
+    try {
       references ??= fetch('./stock-refs.json?v=4').then(response => {
         if (!response.ok) throw new Error('無法載入花名參考資料。');
         return response.json();
@@ -460,29 +484,41 @@
       }).catch(error => {references=null;throw error;});
       const refs=await references;
       await initialSharedLoad;
-      if (current!==revision) return;
-      const screen=make('canvas');
-      screen.width=width;
-      // Grid cells scale with the screen width. Preserve their proportions on taller phones.
-      screen.height=Math.round(image.naturalHeight*width/image.naturalWidth);
-      screen.getContext('2d').drawImage(image,0,0,screen.width,screen.height);
-      const tiles=readTiles(screen,refs.edge);
-      if (!tiles.length) throw new Error('截圖中沒有完整的花朵格子。');
-      for (const tile of tiles) addRow(tile,suggest(tile,refs));
-      showMatches();
-      dialog.scrollTop=0;
-      status.textContent='已讀取 '+tiles.length+' 格。核對暫判花名後，會自動比對好友花冊。';
+      const staged=document.createDocumentFragment();
+      const failures=[];
+      let scanned=0;
+      for (const [index,file] of batch.entries()) {
+        if (current!==revision) return;
+        status.textContent='正在讀取第 '+(index+1)+' / '+batch.length+' 張截圖…';
+        try {
+          const tiles=await readScreenshot(file,refs.edge);
+          if (current!==revision) return;
+          const pictureRows=document.createDocumentFragment();
+          for (const tile of tiles) addRow(tile,suggest(tile,refs),pictureRows);
+          staged.append(pictureRows);
+          scanned++;
+        } catch (error) {
+          if (current!==revision) return;
+          failures.push(file.name+'（'+(error.message || '無法讀取')+'）');
+        }
+      }
+      if (scanned) {
+        rows.replaceChildren(staged);
+        showMatches();
+        dialog.scrollTop=0;
+      }
+      const completed=scanned ? '已讀取 '+scanned+' 張、'+rows.children.length+' 格。' : '這批截圖未能讀取。';
+      status.textContent=completed+(failures.length ? ' 未讀取：'+failures.join('、')+'。' : '');
     } catch (error) {
       if (current===revision) status.textContent=error.message || '無法讀取截圖，請重新上傳。';
     } finally {
-      URL.revokeObjectURL(url);
-      if (current===revision) files.disabled=compare.disabled=false;
+      if (current===revision) {
+        files.value='';
+        files.disabled=false;
+        add.disabled=false;
+        compareFriend.disabled=!rows.children.length;
+      }
     }
-  };
-
-  compare.onclick = () => {
-    showMatches();
-    dialog.scrollTop=0;
   };
 
   async function copyResults(button, summary, lines) {
@@ -556,8 +592,13 @@
   }
 
   function showMatches(message='') {
-    const selected=filter.value;
-    if (!selected) return;
+    const selected=compareFriend.value;
+    compareFriend.disabled=files.disabled || !rows.children.length;
+    if (!selected) {
+      const prompt=message || (rows.children.length ? '選擇一位好友查看比對結果。' : '');
+      results.replaceChildren(...(prompt ? [make('p',prompt)] : []));
+      return;
+    }
     if (!rows.children.length && !message) {
       results.replaceChildren(make('p','目前沒有可比對的格子。請重新上傳截圖或手動補一筆。'));
       return;
@@ -574,7 +615,7 @@
       match.thumbnail ||= row.querySelector('img')?.src || '';
     }
     const matches=[...byName].sort(([a],[b]) => a.localeCompare(b,'zh-Hant'));
-    const list=make('ul',undefined,'stock-matches');
+    const list=make('ul',undefined,'stock-matches stock-confirmed');
     const lines=[];
     for (const [name,{thumbnail,sourceRows}] of matches) {
       const item=make('li');

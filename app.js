@@ -9,9 +9,9 @@ const make = (tag, text, className) => {
 const exact = value => value.normalize('NFC').trim();
 const key = value => value.normalize('NFKC').toLowerCase().replace(/[\s·・‧．]/gu, '');
 const byName = new Intl.Collator('zh-Hant').compare;
+const byFriendName = new Intl.Collator('zh-Hant-TW-u-co-zhuyin', {numeric:true}).compare;
 const split = text => text.split(/[\n、，,；;]+/u).map(exact).filter(Boolean);
-const size = 50;
-let friends = [], flowers = new Map(), nameLookup = new Map(), imageURLs = [], view = 'catalog', page = 1, target = '', saving = false;
+let friends = [], flowers = new Map(), nameLookup = new Map(), imageURLs = [], view = 'catalog', target = '', saving = false;
 let ocrLibrary, ready = false;
 const connection = $('connection');
 const friendSelect = $('friend');
@@ -92,6 +92,7 @@ function merge(friend, names) {
   }
 }
 function refresh() {
+  friends.sort(byFriendName);
   nameLookup = new Map([...flowers.keys()].map(name => [key(name), name]));
   for (const name of sharedData.flowerRenames.keys()) {
     if (!nameLookup.has(key(name))) nameLookup.set(key(name), flowerAlias(name));
@@ -100,7 +101,6 @@ function refresh() {
   const counts = [
     ['friend-count', friends.length],
     ['flower-count', flowers.size],
-    ['record-count', [...flowers.values()].reduce((sum, flower) => sum + flower.owners.size, 0)],
   ];
   for (const [id, count] of counts) {
     const label = $(id);
@@ -131,12 +131,40 @@ function flowerMatches(name, term) {
 const flowerGradeOrder = new Map([
   ['仙品', 0], ['華品', 1], ['珍品', 2], ['普通', 3], ['普品', 3], ['凡品', 4]
 ]);
-function byFlowerGrade(a, b) {
-  const gradeA = flowerGradeOrder.get(flowers.get(a)?.grade) ?? 5;
-  const gradeB = flowerGradeOrder.get(flowers.get(b)?.grade) ?? 5;
-  return gradeA - gradeB || byName(a, b);
+const flowerTypeSuffixes = `
+  玉葉金花 蕨葉芍藥 球根海棠 大花萱草 大花芙蓉 大花梅花草 大花馬齒莧
+  牡丹菊 藍花楹 帝王花 露薇花 綠絨蒿 矮牽牛 大麗花 跳舞蘭 太陽花 飛燕草 鐵筷花
+  音符花 古代稀 虞美人 燈籠花 大岩桐 山月桂 舞花薑 片栗花 娑羅蜜兒 月見草 紫藤花
+  長壽花 麥冬花 鐵線蓮 格桑花 夾竹桃 海棠花 朱頂紅 木香花 薔薇 耬斗菜 六初花 石竹花
+  花毛茛 薑荷花 凌霄花 松蟲草 鬱金香 瑞香花 立金花 龍面花 絲茉莉 金魚草 肖鳶尾
+  福祿考 酒杯花 蛾蝶花 乒乓菊 落新婦 蜀葵花 矢車菊 彩葉草 亂子草 賈桂琳 報春花
+  忘憂草 酢漿草 婆婆納 谷鳶尾 垂筒花 仙客來 石斛蘭 花煙草 四照花 花菱草 木百合
+  紫露草 兔尾草 虎刺梅 非洲堇 滿天星 玉簪花 馬齒莧 香豌豆 針墊花 君子蘭 兔狸藻
+  貝殼花 車軸草 馬利筋 三角梅 馬蹄蓮 風信子 如意菊 洋桔梗 荼蘼花 晚香玉
+  玉蘭 臘梅 海葵 銀蓮 德鳶 蕙蘭 鶴芋 劍蘭 嘉蘭 蔦蘿 兜蘭 翠珠 杜鵑 繡球
+  火焰花 美女櫻 葉蘇鐵 鳳仙花 鳥尾花 藍鈴花 太平花 琉璃草 包牡丹 沙漠玫 丁香花
+  木槿花 月季 茉莉 雪柳 玫瑰 百合 向日葵 鳶尾 牡丹 芍藥
+`.trim().split(/\s+/u).sort((a,b) => b.length - a.length);
+const flowerGradeRank = name => flowerGradeOrder.get(flowers.get(name)?.grade) ?? 5;
+
+function groupFlowerNames(names) {
+  const groups = new Map();
+  for (const name of names) {
+    // Match the most specific type first, so 肖鳶尾 and 谷鳶尾 stay separate.
+    const type = flowerTypeSuffixes.find(suffix => name.endsWith(suffix) || name.endsWith(suffix + '花')) || name;
+    if (!groups.has(type)) groups.set(type, []);
+    groups.get(type).push(name);
+  }
+  const ranked = [...groups].map(([type, members]) => {
+    members.sort((a,b) => flowerGradeRank(a) - flowerGradeRank(b) || byName(a,b));
+    return {type,members,grade:flowerGradeRank(members[0])};
+  });
+  // Position a family by its highest visible grade, keeping all variants together.
+  return ranked.sort((a,b) => a.grade - b.grade || byName(a.type,b.type))
+    .flatMap(group => group.members);
 }
-let catalogPage = [];
+
+let catalogFlowers = [];
 let exhibitOpen = false;
 function render() {
   const selected = filter.value;
@@ -145,31 +173,24 @@ function render() {
   const exhibitButton = $('friend-exhibit');
   exhibitButton.hidden = !selected;
   exhibitButton.setAttribute('aria-pressed', String(exhibitOpen));
-  exhibitButton.textContent = exhibitOpen ? '返回分頁檢視' : '個人花展';
+  exhibitButton.textContent = exhibitOpen ? '返回花種列表' : '個人花展';
   $('catalog').toggleAttribute('data-exhibit', exhibitOpen);
   $('catalog-heading').textContent = exhibitOpen ? selected + ' 的個人花展' : '花種擁有者查詢';
-  $('catalog-pages').hidden = exhibitOpen;
   $('layout').closest('.catalog-view-options').hidden = exhibitOpen;
   const mode = exhibitOpen ? 'cards' : $('layout').value;
   const matrix = mode === 'matrix';
   const grade = $('catalog-grade').value;
-  const owned = mode === 'cards' && $('catalog-owned').checked;
   const people = selected ? [selected] : friends;
-  const matches = [...flowers].filter(([name,f]) => flowerMatches(name, term) &&
-      (!selected || f.owners.has(selected)) && (!owned || f.owners.size) &&
-      (!grade || (f.grade || 'ungraded') === grade));
-  if (term || exhibitOpen) matches.sort(([a],[b]) => byFlowerGrade(a, b));
-  const last = Math.max(1, Math.ceil(matches.length / size));
-  page = Math.min(page,last);
-  $('prev').disabled = page <= 1;
-  $('next').disabled = page >= last;
-  $('page-number').textContent = page + ' / ' + last;
-  $('summary').textContent = (selected ? selected + ' · ' : '') + matches.length + ' 個花種';
+  const matches = [...flowers.keys()].filter(name => {
+    const flower = flowers.get(name);
+    return flowerMatches(name, term) && (!selected || flower.owners.has(selected)) &&
+      (!grade || (flower.grade || 'ungraded') === grade);
+  });
+  catalogFlowers = groupFlowerNames(matches).map(name => [name,flowers.get(name)]);
+  $('summary').textContent = (selected ? selected + ' · ' : '') + catalogFlowers.length + ' 個花種';
   const table = $('inventory');
-  catalogPage = exhibitOpen ? matches : matches.slice((page-1)*size,page*size);
   table.closest('.table-frame').hidden = mode === 'cards';
   $('catalog-cards').hidden = mode !== 'cards';
-  $('catalog-owned').closest('label').hidden = mode !== 'cards';
   document.dispatchEvent(new Event('flower-collection-updated'));
   if (mode === 'cards') return;
   table.className = matrix ? 'matrix' : '';
@@ -187,7 +208,7 @@ function render() {
     tr.append(td);
     body.append(tr);
   }
-  for (const [name,f] of catalogPage) {
+  for (const [name,f] of catalogFlowers) {
     const tr = make('tr'), label = make('th',name);
     label.scope = 'row';
     tr.append(label, make('td',f.grade || '—'));
@@ -213,7 +234,6 @@ function resetCatalogScroll() {
   $('inventory').closest('.table-frame').scrollTop = 0;
 }
 function updateFilter() {
-  page = 1;
   render();
   resetCatalogScroll();
 }
@@ -435,7 +455,7 @@ $('friend-exhibit').onclick = () => {
     updateFilter();
   }
 };
-search.oninput = filter.onchange = $('layout').onchange = $('catalog-grade').onchange = $('catalog-owned').onchange = updateFilter;
+search.oninput = filter.onchange = $('layout').onchange = $('catalog-grade').onchange = updateFilter;
 friendFilterSearch.oninput = refreshFriendFilter;
 friendFilterSearch.onkeydown = event => {
   if (event.key !== 'Enter' || event.isComposing) return;
@@ -449,8 +469,6 @@ friendFilterSearch.onkeydown = event => {
 };
 initializeGradeButtons('catalog-grade');
 initializeGradeButtons('gallery-grade');
-$('prev').onclick = () => {page--; render(); resetCatalogScroll();};
-$('next').onclick = () => {page++; render(); resetCatalogScroll();};
 function updateFriendManagement() {
   const friend = friendSelect.value;
   $('new-field').hidden = Boolean(friend);
@@ -714,6 +732,10 @@ window.addEventListener('storage', event => {
 });
 
 let adminToken = '';
+let adminLoginAttempt = 0;
+const adminPanel = $('admin-panel');
+const adminOpen = $('admin-open');
+const adminLoginButton = $('admin-login-button');
 const tokenInput = $('shared-token');
 const tokenShortcut = $('token-shortcut');
 const tokenText = $('token-text');
@@ -730,11 +752,17 @@ tokenShortcut.onclick = () => {
   setTokenShortcut(enabled);
   (enabled ? tokenText : tokenInput).focus();
 };
-$('admin-panel').addEventListener('toggle', event => {
-  if (!event.currentTarget.open) setTokenShortcut(false);
+adminOpen.onclick = () => adminPanel.showModal();
+$('admin-close').onclick = () => adminPanel.close();
+adminPanel.addEventListener('close', () => {
+  adminLoginAttempt++;
+  adminLoginButton.disabled = false;
+  tokenInput.value = '';
+  setTokenShortcut(false);
+  if (!adminToken) $('admin-login-status').textContent = '';
 });
 function updateAdminView() {
-  $('admin-panel-title').textContent = adminToken ? '管理員工具' : '管理員登入';
+  adminOpen.textContent = $('admin-panel-title').textContent = adminToken ? '管理員工具' : '管理員登入';
   for (const field of document.querySelectorAll('[data-admin]')) field.hidden = !adminToken;
   $('admin-login').hidden = Boolean(adminToken);
   if (adminToken) setTokenShortcut(false);
@@ -743,11 +771,12 @@ function updateAdminView() {
 }
 $('admin-login').onsubmit = async (event) => {
   event.preventDefault();
+  if (adminLoginButton.disabled || !adminPanel.open) return;
   const token = (tokenTextLabel.hidden ? tokenInput : tokenText).value.trim();
   if (!token) return;
+  const attempt = ++adminLoginAttempt;
   setTokenShortcut(false);
-  const button = $('admin-login-button');
-  button.disabled = true;
+  adminLoginButton.disabled = true;
   const status = $('admin-login-status');
   status.textContent = '驗證權杖中…';
   try {
@@ -759,15 +788,16 @@ $('admin-login').onsubmit = async (event) => {
     if (!repository.ok || (await repository.json()).permissions?.push === false) {
       throw new Error('這組權杖無法管理 chllan/flower，請確認專案授權。');
     }
+    if (attempt !== adminLoginAttempt || !adminPanel.open) return;
     adminToken = token;
     tokenInput.value = '';
     status.textContent = '已登入管理模式。';
-    $('admin-panel').open = false;
     updateAdminView();
+    adminPanel.close();
   } catch (error) {
-    status.textContent = error.message || '無法驗證權杖，請稍後再試。';
+    if (attempt === adminLoginAttempt && adminPanel.open) status.textContent = error.message || '無法驗證權杖，請稍後再試。';
   } finally {
-    button.disabled = false;
+    if (attempt === adminLoginAttempt) adminLoginButton.disabled = false;
   }
 };
 $('admin-logout').onclick = () => {
@@ -775,6 +805,7 @@ $('admin-logout').onclick = () => {
   tokenInput.value = '';
   $('admin-login-status').textContent = '已登出。';
   updateAdminView();
+  adminPanel.close();
 };
 
 const sharedApi = 'https://api.github.com/repos/chllan/flower/contents/flower-shared-data.json';
@@ -992,7 +1023,6 @@ $('rename-flower-form').onsubmit = async event => {
   try {
     await publishRecords([], {oldName, newName});
     search.value = flowerAlias(oldName);
-    page = 1;
     load();
     if (!$('review').hidden) classify();
     event.target.reset();
