@@ -421,7 +421,8 @@
       if (!strongest) throw new Error('找不到鮮花倉庫格子。請上傳遊戲中「倉庫 → 鮮花」的完整直式截圖。');
     }
     const tiles = [];
-    for (let y=start; y+114<=1156; y+=pitch) {
+    const lastRow=start+Math.floor((1156-114-start)/pitch)*pitch;
+    for (let y=lastRow; y>=start; y-=pitch) {
       for (let col=0; col<5; col++) {
         const x=col*pitch;
         if (!useFrameContrast && edgeDistance(x,y)>38) continue;
@@ -545,26 +546,41 @@
     const ctx=canvas.getContext('2d');
     const width=720;
     const inset=28;
+    const columns=3;
+    const gap=12;
+    const tileWidth=(width-inset*2-gap*(columns-1))/columns;
+    const pictureSize=112;
     const titleFont='bold 38px system-ui, sans-serif';
     const detailFont='28px system-ui, sans-serif';
+    const nameFont='bold 25px system-ui, sans-serif';
     ctx.font=titleFont;
     const title=wrap(ctx,summary[0],width-inset*2);
     ctx.font=detailFont;
     const stats=summary.slice(1).flatMap(line => wrap(ctx,line,width-inset*2));
-    const items=await Promise.all(lines.map(async (line,index) => {
-      const source=matches[index]?.[1].thumbnail;
+    ctx.font=nameFont;
+    const items=await Promise.all(matches.map(async ([name,{thumbnail}]) => {
       let picture;
-      if (source) {
+      if (thumbnail) {
         picture=new Image();
-        picture.src=source;
+        picture.src=thumbnail;
         try { await picture.decode(); } catch { picture=null; }
       }
-      const itemLines=wrap(ctx,line,width-inset*2-(picture ? 80 : 0));
-      return {picture,lines:itemLines,height:Math.max(picture ? 62 : 0,itemLines.length*38)+18};
+      const itemLines=wrap(ctx,name,tileWidth-20);
+      return {picture,lines:itemLines};
     }));
+    const gridRows=[];
+    for (let i=0;i<items.length;i+=columns) {
+      const tiles=items.slice(i,i+columns);
+      const height=pictureSize+28+Math.max(...tiles.map(item => item.lines.length))*32;
+      gridRows.push({tiles,height});
+    }
+    ctx.font=detailFont;
+    const emptyLines=items.length ? [] : wrap(ctx,lines[0],width-inset*2);
     canvas.width=width;
     canvas.height=inset*2+title.length*50+stats.length*38+16+
-      items.reduce((sum,item) => sum+item.height,0);
+      (gridRows.length
+        ? gridRows.reduce((sum,row) => sum+row.height+gap,0)-gap
+        : emptyLines.length*38);
     ctx.fillStyle='#f5f8f3';
     ctx.fillRect(0,0,width,canvas.height);
     ctx.fillStyle='#243a30';
@@ -581,12 +597,23 @@
       y+=38;
     }
     y+=16;
-    for (const item of items) {
-      if (item.picture) ctx.drawImage(item.picture,inset,y,62,62);
-      const x=inset+(item.picture ? 80 : 0);
-      const textTop=y+Math.max(0,Math.floor(((item.picture ? 62 : 0)-item.lines.length*38)/2));
-      item.lines.forEach((line,index) => ctx.fillText(line,x,textTop+index*38));
-      y+=item.height;
+    for (const line of emptyLines) {
+      ctx.fillText(line,inset,y);
+      y+=38;
+    }
+    ctx.font=nameFont;
+    ctx.textAlign='center';
+    for (const {tiles,height} of gridRows) {
+      tiles.forEach((item,column) => {
+        const x=inset+column*(tileWidth+gap);
+        const center=x+tileWidth/2;
+        ctx.fillStyle='#fff';
+        ctx.fillRect(x,y,tileWidth,height);
+        if (item.picture) ctx.drawImage(item.picture,center-pictureSize/2,y+10,pictureSize,pictureSize);
+        ctx.fillStyle='#243a30';
+        item.lines.forEach((line,index) => ctx.fillText(line,center,y+pictureSize+18+index*32));
+      });
+      y+=height+gap;
     }
     return canvas;
   }
@@ -614,7 +641,7 @@
       match.sourceRows.push(row);
       match.thumbnail ||= row.querySelector('img')?.src || '';
     }
-    const matches=[...byName].sort(([a],[b]) => a.localeCompare(b,'zh-Hant'));
+    const matches=[...byName];
     const list=make('ul',undefined,'stock-matches stock-confirmed');
     const lines=[];
     for (const [name,{thumbnail,sourceRows}] of matches) {
