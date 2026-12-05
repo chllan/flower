@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
-<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=admin-modal-1"></script>
-<script defer src="./flower-cards.js?v=single-page-1"></script>
+<link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=card-repair-1"></script>
+<script defer src="./flower-cards.js?v=card-repair-1"></script>
 <script defer src="./stock-check.js?v=17"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
@@ -155,6 +155,7 @@ nav{flex-wrap:wrap}
     </div>
     <h2 id="catalog-heading" class="catalog-heading">花種擁有者查詢</h2>
     <div class="results"><p id="summary"></p></div>
+    <p id="catalog-card-status" role="status" hidden>花卡尚未顯示，這裡可以先查花名和擁有者。</p>
     <div id="catalog-cards" class="flower-grid" tabindex="0" role="region" aria-label="花種卡片" hidden></div>
     <div class="table-frame" tabindex="0" aria-label="花種及好友持有紀錄"><table id="inventory"></table></div>
   </section>

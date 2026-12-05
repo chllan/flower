@@ -8,10 +8,6 @@
   const grid = document.getElementById('gallery-grid');
   const search = document.getElementById('gallery-search');
   const grade = document.getElementById('gallery-grade');
-  const prev = document.getElementById('gallery-prev');
-  const next = document.getElementById('gallery-next');
-  const pageSize = 50;
-  let page = 1;
   let cards = new Map();
 
   const dialog = document.createElement('dialog');
@@ -337,6 +333,7 @@
     else button.dataset.grade = flowers.get(name)?.grade || '';
     const thumbnail = document.createElement('img');
     thumbnail.loading = 'lazy';
+    thumbnail.decoding = 'async';
     thumbnail.alt = '';
     if (src) thumbnail.src = src;
     if (fallback) thumbnail.onerror = () => {
@@ -365,7 +362,7 @@
       form.hidden = true;
       fullImage.hidden = !src;
       close.hidden = false;
-      const owners = [...(flowers.get(name)?.owners || [])];
+      const owners = [...(flowers.get(name)?.owners || [])].sort(byFriendName);
       ownerDetails.textContent = owners.length ? '擁有者：' + owners.join('、') : '目前無人收藏';
       ownerDetails.hidden = false;
       friendForm.hidden = true;
@@ -569,7 +566,7 @@
     ctx.font = headingFont;
     const names = captureLines(ctx, name, contentWidth);
     ctx.font = detailFont;
-    const owners = captureLines(ctx, [...flower.owners].join('、') || '目前無人收藏', contentWidth);
+    const owners = captureLines(ctx, [...flower.owners].sort(byFriendName).join('、') || '目前無人收藏', contentWidth);
     const grade = flower.grade === '普通' ? '普品' : (flower.grade || '未分類');
     const labelWidth = ctx.measureText(grade).width + 32;
     const pictureHeight = picture ? contentWidth : 80;
@@ -614,14 +611,13 @@
   }
 
   function renderCollection() {
-    if (collection.hidden) return;
-    if (!catalogPage.length) {
+    if (!catalogFlowers.length) {
       const empty = document.createElement('p');
       empty.textContent = '沒有符合的花種。';
       collection.replaceChildren(empty);
       return;
     }
-    collection.replaceChildren(...catalogPage.map(([name, flower]) => {
+    collection.replaceChildren(...catalogFlowers.map(([name, flower]) => {
       const item = document.createElement('article');
       item.className = 'collection-card';
       item.dataset.grade = flower.grade;
@@ -634,7 +630,7 @@
       grade.textContent = flower.grade || '未分類';
       const owners = document.createElement('div');
       owners.className = 'collection-owners';
-      const ownerNames = [...flower.owners];
+      const ownerNames = [...flower.owners].sort(byFriendName);
       if (!ownerNames.length) {
         owners.textContent = '目前無人收藏';
       } else {
@@ -662,16 +658,10 @@
   function renderGallery() {
     if (gallery.hidden) return;
     const term = key(search.value);
-    const matches = [...cards.keys()].filter(name => flowerMatches(name, term) &&
-      (!grade.value || (flowers.get(name)?.grade || 'ungraded') === grade.value)).sort(term ? byFlowerGrade : byName);
-    const lastPage = Math.max(1, Math.ceil(matches.length / pageSize));
-    page = Math.min(page, lastPage);
-    const visible = matches.slice((page - 1) * pageSize, page * pageSize);
-    grid.replaceChildren(...visible.map(name => imageButton(name, cards.get(name), true)));
+    const matches = groupFlowerNames([...cards.keys()].filter(name => flowerMatches(name, term) &&
+      (!grade.value || (flowers.get(name)?.grade || 'ungraded') === grade.value)));
+    grid.replaceChildren(...matches.map(name => imageButton(name, cards.get(name), true)));
     document.getElementById('gallery-count').textContent = matches.length ? matches.length + ' 張圖卡' : '沒有符合的圖卡與品級。';
-    document.getElementById('gallery-page').textContent = page + ' / ' + lastPage;
-    prev.disabled = page === 1;
-    next.disabled = page === lastPage;
   }
 
   function refreshCards() {
@@ -694,21 +684,20 @@
     cards = updated;
     addCards();
     renderGallery();
-    renderCollection();
+    if (!collection.hidden) render();
   }
 
-  search.oninput = grade.onchange = () => { page = 1; grid.scrollTop = 0; renderGallery(); };
+  search.oninput = grade.onchange = () => { grid.scrollTop = 0; renderGallery(); };
   document.addEventListener('flower-admin-updated', () => {
     change.hidden = !adminToken;
     if (!adminToken) addFriend.hidden = friendForm.hidden = true;
     if (!adminToken && dialog.open && !form.hidden && !publishing) dialog.close();
   });
-  prev.onclick = () => { page--; renderGallery(); grid.scrollTop = 0; };
-  next.onclick = () => { page++; renderGallery(); grid.scrollTop = 0; };
   document.addEventListener('flower-catalog-updated', refreshCards);
-  document.addEventListener('flower-collection-updated', renderCollection);
   new MutationObserver(addCards).observe(table, {childList:true});
   refreshCards();
+  renderCatalogCards = renderCollection;
+  render();
   Promise.allSettled([initialSharedLoad, loadCustomCards()]).then(() => {
     $('flower-stats').setAttribute('aria-busy', 'false');
   });

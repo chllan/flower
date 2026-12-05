@@ -166,6 +166,7 @@ function groupFlowerNames(names) {
 
 let catalogFlowers = [];
 let exhibitOpen = false;
+let renderCatalogCards;
 function render() {
   const selected = filter.value;
   const term = key(search.value);
@@ -189,10 +190,20 @@ function render() {
   catalogFlowers = groupFlowerNames(matches).map(name => [name,flowers.get(name)]);
   $('summary').textContent = (selected ? selected + ' · ' : '') + catalogFlowers.length + ' 個花種';
   const table = $('inventory');
-  table.closest('.table-frame').hidden = mode === 'cards';
-  $('catalog-cards').hidden = mode !== 'cards';
+  let cardsShown = false;
+  if (mode === 'cards' && renderCatalogCards) {
+    try {
+      renderCatalogCards();
+      cardsShown = true;
+    } catch (error) {
+      console.error('無法顯示花卡', error);
+    }
+  }
+  table.closest('.table-frame').hidden = cardsShown;
+  $('catalog-cards').hidden = !cardsShown;
+  $('catalog-card-status').hidden = mode !== 'cards' || cardsShown;
   document.dispatchEvent(new Event('flower-collection-updated'));
-  if (mode === 'cards') return;
+  if (cardsShown) return;
   table.className = matrix ? 'matrix' : '';
   const head = make('thead'), header = make('tr'), body = make('tbody');
   const columns = ['花名','品項',...(matrix ? people : ['持有人數','擁有的好友'])];
@@ -729,6 +740,11 @@ window.addEventListener('storage', event => {
   if (event.key !== storageKey) return;
   load();
   if (!$('review').hidden) classify();
+});
+window.addEventListener('load', () => {
+  if (renderCatalogCards) return;
+  $('flower-stats').setAttribute('aria-busy','false');
+  $('gallery-count').textContent = '花卡尚未顯示，可先到「花種收藏」查詢。';
 });
 
 let adminToken = '';
