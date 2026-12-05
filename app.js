@@ -148,20 +148,13 @@ const flowerTypeSuffixes = `
 const flowerGradeRank = name => flowerGradeOrder.get(flowers.get(name)?.grade) ?? 5;
 
 function groupFlowerNames(names) {
-  const groups = new Map();
-  for (const name of names) {
+  const ranked = names.map(name => {
     // Match the most specific type first, so 肖鳶尾 and 谷鳶尾 stay separate.
     const type = flowerTypeSuffixes.find(suffix => name.endsWith(suffix) || name.endsWith(suffix + '花')) || name;
-    if (!groups.has(type)) groups.set(type, []);
-    groups.get(type).push(name);
-  }
-  const ranked = [...groups].map(([type, members]) => {
-    members.sort((a,b) => flowerGradeRank(a) - flowerGradeRank(b) || byName(a,b));
-    return {type,members,grade:flowerGradeRank(members[0])};
+    return {name,type,grade:flowerGradeRank(name)};
   });
-  // Position a family by its highest visible grade, keeping all variants together.
-  return ranked.sort((a,b) => a.grade - b.grade || byName(a.type,b.type))
-    .flatMap(group => group.members);
+  return ranked.sort((a,b) => a.grade - b.grade || byName(a.type,b.type) || byName(a.name,b.name))
+    .map(flower => flower.name);
 }
 
 let catalogFlowers = [];
