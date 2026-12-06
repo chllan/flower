@@ -156,6 +156,8 @@
 
   function openEditor(name) {
     if (!adminToken) return;
+    detailActions.hidden = true;
+    detailCaptureFile = detailCapturePending = null;
     form.reset();
     ownerDetails.hidden = addFriend.hidden = friendForm.hidden = true;
     cancel.textContent = '取消';
@@ -256,6 +258,7 @@
     if (publishing || savingFriend) event.preventDefault();
   });
   dialog.addEventListener('close', () => {
+    detailCaptureFile = detailCapturePending = null;
     decodeVersion++;
     source = null;
     form.reset();
@@ -371,6 +374,7 @@
       if (src) fullImage.src = thumbnail.src;
       fullImage.alt = name + '的遊戲花圖';
       dialog.showModal();
+      prepareDetailCapture(name, button.closest('.collection-card'));
     };
     return button;
   }
@@ -444,15 +448,24 @@
   captureSave.type = captureCopy.type = 'button';
   const captureActions = make('div', undefined, 'actions');
   let captureFile;
+  async function shareImage(file) {
+    const data = {files:[file]};
+    if (navigator.canShare?.(data)) {
+      await navigator.share(data);
+      return true;
+    }
+    return false;
+  }
+
+  function copyImage(file) {
+    return navigator.clipboard.write([new ClipboardItem({'image/png':file})]);
+  }
+
   captureSave.onclick = async () => {
     if (!captureFile) return;
     const revision = captureRevision;
-    const data = {files:[captureFile]};
     try {
-      if (navigator.canShare?.(data)) {
-        await navigator.share(data);
-        return;
-      }
+      if (await shareImage(captureFile)) return;
     } catch (error) {
       if (error.name === 'AbortError') return;
     }
@@ -465,12 +478,74 @@
     const revision = captureRevision;
     let message = '已拷貝圖片。';
     try {
-      await navigator.clipboard.write([new ClipboardItem({'image/png':captureFile})]);
+      await copyImage(captureFile);
     } catch {
       message = '請長按預覽圖片，再選擇拷貝。';
     }
     if (captureRevision === revision && captureDialog.open) captureStatus.textContent = message;
   };
+
+  const detailActions = make('div', undefined, 'flower-detail-actions');
+  const detailStatus = make('p', undefined, 'flower-detail-status');
+  detailStatus.setAttribute('role', 'status');
+  const detailCopy = make('button', '拷貝圖片');
+  const detailSave = make('button', '儲存圖片');
+  detailCopy.type = detailSave.type = 'button';
+  detailActions.hidden = true;
+  detailActions.append(detailCopy, detailSave, detailStatus);
+  dialog.insertBefore(detailActions, close);
+  let detailCaptureFile;
+  let detailCapturePending;
+
+  async function prepareDetailCapture(name, item) {
+    const flower = flowers.get(name) || {owners:[], grade:''};
+    detailActions.hidden = false;
+    detailCopy.disabled = detailSave.disabled = true;
+    detailStatus.textContent = '正在準備截圖…';
+    // Match the card grade even when the details were opened from the list or gallery.
+    const sample = make('article', undefined, 'collection-card');
+    sample.dataset.grade = flower.grade || '';
+    sample.hidden = true;
+    dialog.append(sample);
+    const rendering = renderCardCapture(item || sample, name, flower);
+    sample.remove();
+    const pending = makeCaptureFile(name, rendering);
+    detailCaptureFile = null;
+    detailCapturePending = pending;
+    try {
+      const file = await pending;
+      if (detailCapturePending !== pending || !dialog.open) return;
+      detailCaptureFile = file;
+      detailCopy.disabled = detailSave.disabled = false;
+      detailStatus.textContent = '';
+    } catch (error) {
+      if (detailCapturePending !== pending || !dialog.open) return;
+      detailStatus.textContent = error.message || '無法產生截圖，請再開啟花卡試一次。';
+    }
+  }
+
+  detailCopy.onclick = () => exportDetailImage('copy');
+  detailSave.onclick = () => exportDetailImage('save');
+
+  async function exportDetailImage(action) {
+    const file = detailCaptureFile;
+    if (!file || !dialog.open) return;
+    try {
+      if (action === 'copy') {
+        await copyImage(file);
+        if (detailCaptureFile === file && dialog.open) detailStatus.textContent = '已拷貝圖片。';
+        return;
+      }
+      if (await shareImage(file)) return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+    if (detailCaptureFile === file && dialog.open) {
+      openCapturePreview('圖卡', false, Promise.resolve(file), action === 'copy'
+        ? '請長按預覽圖片，再選擇拷貝。'
+        : '請長按預覽圖片，再選擇儲存到照片。');
+    }
+  }
   const captureClose = make('button', '關閉');
   captureClose.type = 'button';
   captureClose.onclick = () => captureDialog.close();
@@ -500,7 +575,18 @@
     return lines;
   }
 
-  async function previewCapture(label, filename, render, longImage = false) {
+  async function makeCaptureFile(filename, rendering) {
+    const canvas = await rendering;
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('無法產生截圖，請再試一次。');
+    return new File([blob], filename.replace(/[\\/:*?"<>|]/g, '－') + '.png', {type:'image/png'});
+  }
+
+  function previewCapture(label, filename, render, longImage = false) {
+    return openCapturePreview(label, longImage, makeCaptureFile(filename, Promise.resolve().then(render)));
+  }
+
+  async function openCapturePreview(label, longImage, filePromise, message = '') {
     const revision = ++captureRevision;
     captureFile = null;
     captureImage.hidden = captureSave.hidden = captureCopy.hidden = true;
@@ -510,16 +596,13 @@
     captureStatus.textContent = '正在產生' + label + '…';
     captureDialog.showModal();
     try {
-      const canvas = await render();
+      const file = await filePromise;
       if (captureRevision !== revision || !captureDialog.open) return;
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      if (captureRevision !== revision || !captureDialog.open) return;
-      if (!blob) throw new Error('無法產生' + label + '，請再試一次。');
-      captureFile = new File([blob], filename.replace(/[\\/:*?"<>|]/g, '－') + '.png', {type:'image/png'});
+      captureFile = file;
       if (captureImage.hasAttribute('src')) URL.revokeObjectURL(captureImage.src);
       captureImage.src = URL.createObjectURL(captureFile);
       captureImage.hidden = captureSave.hidden = captureCopy.hidden = false;
-      captureStatus.textContent = '';
+      captureStatus.textContent = message;
     } catch (error) {
       if (captureRevision === revision && captureDialog.open) {
         captureStatus.textContent = error.message || '無法產生' + label + '，請再試一次。';

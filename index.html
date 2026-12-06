@@ -5,7 +5,7 @@
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
 <link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=grade-first-1"></script>
-<script defer src="./flower-cards.js?v=card-repair-1"></script>
+<script defer src="./flower-cards.js?v=detail-capture-1"></script>
 <script defer src="./stock-check.js?v=20"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
@@ -48,6 +48,9 @@ nav{flex-wrap:wrap}
 .collection-card{position:relative}
 .collection-card .card-capture{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:transparent;border:0;box-shadow:none;color:#243a30;z-index:1}
 .card-capture svg{width:22px;height:22px;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+.flower-detail-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:8px}
+.flower-detail-status{flex-basis:100%;margin:0}
+.flower-detail-status:empty{display:none}
 .capture-preview{max-height:90dvh;overflow:auto}
 .capture-preview img{width:100%;max-height:60dvh;object-fit:contain}
 .capture-preview .actions{justify-content:center}
