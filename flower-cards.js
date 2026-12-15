@@ -39,7 +39,7 @@
   const cancel = edit('edit-cancel');
   const change = document.createElement('button');
   change.type = 'button';
-  change.textContent = '編輯圖卡';
+  change.textContent = '更新圖卡';
   const ownerDetails = document.createElement('p');
   ownerDetails.className = 'flower-owner-details';
   dialog.insertBefore(ownerDetails, close);
@@ -170,7 +170,7 @@
     status.textContent = '';
     cardName.value = name;
     resetCardGrade();
-    title.textContent = name ? '編輯圖卡' : '新增／更換圖卡';
+    title.textContent = '更新圖卡';
     fullImage.hidden = true;
     change.hidden = close.hidden = true;
     form.hidden = false;

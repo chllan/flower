@@ -5,7 +5,7 @@
 <meta name="description" content="管理及查詢遊戲好友擁有的花種">
 <title>好友花種圖鑑</title>
 <link rel="stylesheet" href="./style.css?v=two-rows-16"><script defer src="./seed.js"></script><script defer src="./app.js?v=card-edit-1"></script>
-<script defer src="./flower-cards.js?v=card-edit-1"></script>
+<script defer src="./flower-cards.js?v=card-edit-2"></script>
 <script defer src="./stock-check.js?v=20"></script>
 <style>
 .flower-card-button{display:inline-flex;vertical-align:middle;padding:0;margin:0 8px 0 0;border-radius:8px;overflow:hidden;background:#f1f6ee;line-height:0}
@@ -24,6 +24,7 @@
 #friend-management-status:empty{display:none}
 nav[aria-label="花冊功能"]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 nav[aria-label="花冊功能"] button{min-width:0;min-height:44px}
+.toolbar-short-label{display:none}
 #catalog .tools{grid-template-columns:minmax(0,1fr)}
 #catalog .friend-filter,#entry .friend-fields,.card-friend-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px}
 #catalog .friend-filter label,#entry .friend-fields label,.card-friend-fields label{min-width:0;grid-column:auto}
@@ -35,6 +36,17 @@ nav[aria-label="花冊功能"] button{min-width:0;min-height:44px}
 .flower-card-admin-actions:not(:has(> button:not([hidden]))){display:none}
 @media(max-width:620px){
   nav[aria-label="花冊功能"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flower-toolbar:has(#card-upload:not([hidden])) nav{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    margin-bottom:6px
+  }
+  .flower-toolbar .backup-import{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .flower-toolbar:has(#card-upload:not([hidden])) button{
+    padding-inline:3px;
+    font-size:clamp(.75rem,3.5vw,.95rem)
+  }
+  .flower-toolbar:has(#card-upload:not([hidden])) .toolbar-full-label{display:none}
+  .flower-toolbar:has(#card-upload:not([hidden])) .toolbar-short-label{display:inline}
 }
 .flower-card-dialog:has(#card-edit:not([hidden])),.flower-card-dialog:has(.card-friend-form:not([hidden])){width:min(460px,calc(100vw - 24px));max-height:90dvh;overflow:auto}
 #card-edit{text-align:left}
@@ -118,12 +130,19 @@ nav[aria-label="花冊功能"] button{min-width:0;min-height:44px}
   <section class="intro"><h1>好友花種圖鑑</h1><p>查找好友的花種，或上傳遊戲截圖更新收藏。</p>
     <div class="stats" id="flower-stats" aria-busy="true"><div><strong id="friend-count">—</strong> 位好友</div><div><strong id="flower-count">—</strong> 個花種</div></div>
   </section>
-  <nav aria-label="花冊功能"><button type="button" data-view="catalog" aria-current="page">花種收藏</button><button id="stock-open" type="button" aria-haspopup="dialog">比對倉庫截圖</button><button type="button" id="export-backup">匯出好友備份</button><button id="admin-open" type="button" aria-haspopup="dialog">管理員登入</button></nav>
-  <div class="actions backup-import">
-    <button type="button" data-view="editor" data-admin hidden>新增／更新好友</button>
-    <button type="button" id="import-backup" data-admin hidden>匯入好友備份</button>
-    <button id="card-upload" data-admin hidden type="button">新增／更換圖卡</button>
-    <input type="file" id="backup-file" accept=".json,application/json" hidden>
+  <div class="flower-toolbar">
+    <nav aria-label="花冊功能">
+      <button type="button" data-view="catalog" aria-current="page">花種收藏</button>
+      <button id="stock-open" type="button" aria-haspopup="dialog"><span class="toolbar-full-label">比對倉庫截圖</span><span class="toolbar-short-label">比對倉庫</span></button>
+      <button type="button" id="export-backup"><span class="toolbar-full-label">匯出好友備份</span><span class="toolbar-short-label">匯出備份</span></button>
+      <button id="admin-open" type="button" aria-haspopup="dialog">管理員登入</button>
+    </nav>
+    <div class="actions backup-import">
+      <button id="card-upload" data-admin hidden type="button">更新圖卡</button>
+      <button type="button" data-view="editor" data-admin hidden>更新好友</button>
+      <button type="button" id="import-backup" data-admin hidden><span class="toolbar-full-label">匯入好友備份</span><span class="toolbar-short-label">匯入備份</span></button>
+      <input type="file" id="backup-file" accept=".json,application/json" hidden>
+    </div>
   </div>
   <p id="shared-status" role="status"></p>
   <p id="connection" role="status">正在載入花冊…</p>
