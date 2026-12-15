@@ -35,18 +35,14 @@ nav[aria-label="花冊功能"] button{min-width:0;min-height:44px}
 .flower-card-admin-actions:has(> button:not([hidden])){padding-top:8px;border-top:1px solid var(--line)}
 .flower-card-admin-actions:not(:has(> button:not([hidden]))){display:none}
 @media(max-width:620px){
-  nav[aria-label="花冊功能"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .flower-toolbar:has(#card-upload:not([hidden])) nav{
-    grid-template-columns:repeat(4,minmax(0,1fr));
-    margin-bottom:6px
-  }
+  .flower-toolbar:has(#card-upload:not([hidden])) nav{margin-bottom:6px}
   .flower-toolbar .backup-import{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  .flower-toolbar:has(#card-upload:not([hidden])) button{
+  .flower-toolbar :is(nav[aria-label="花冊功能"],.backup-import) button{
     padding-inline:3px;
     font-size:clamp(.75rem,3.5vw,.95rem)
   }
-  .flower-toolbar:has(#card-upload:not([hidden])) .toolbar-full-label{display:none}
-  .flower-toolbar:has(#card-upload:not([hidden])) .toolbar-short-label{display:inline}
+  .flower-toolbar .toolbar-full-label{display:none}
+  .flower-toolbar .toolbar-short-label{display:inline}
 }
 .flower-card-dialog:has(#card-edit:not([hidden])),.flower-card-dialog:has(.card-friend-form:not([hidden])){width:min(460px,calc(100vw - 24px));max-height:90dvh;overflow:auto}
 #card-edit{text-align:left}
