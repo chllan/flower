@@ -97,7 +97,6 @@ function refresh() {
   for (const name of sharedData.flowerRenames.keys()) {
     if (!nameLookup.has(key(name))) nameLookup.set(key(name), flowerAlias(name));
   }
-  $('rename-flower-options').replaceChildren(...[...flowers.keys()].map(name => new Option(name)));
   const counts = [
     ['friend-count', friends.length],
     ['flower-count', flowers.size],
@@ -121,7 +120,6 @@ function show(next) {
   }
   $('catalog').hidden = view !== 'catalog';
   $('editor').hidden = view !== 'editor';
-  $('gallery').hidden = view !== 'gallery';
   document.dispatchEvent(new Event('flower-catalog-updated'));
 }
 function flowerMatches(name, term) {
@@ -158,20 +156,11 @@ function groupFlowerNames(names) {
 }
 
 let catalogFlowers = [];
-let exhibitOpen = false;
 let renderCatalogCards;
 function render() {
   const selected = filter.value;
   const term = key(search.value);
-  if (!selected) exhibitOpen = false;
-  const exhibitButton = $('friend-exhibit');
-  exhibitButton.hidden = !selected;
-  exhibitButton.setAttribute('aria-pressed', String(exhibitOpen));
-  exhibitButton.textContent = exhibitOpen ? '返回花種列表' : '個人花展';
-  $('catalog').toggleAttribute('data-exhibit', exhibitOpen);
-  $('catalog-heading').textContent = exhibitOpen ? selected + ' 的個人花展' : '花種擁有者查詢';
-  $('layout').closest('.catalog-view-options').hidden = exhibitOpen;
-  const mode = exhibitOpen ? 'cards' : $('layout').value;
+  const mode = $('layout').value;
   const matrix = mode === 'matrix';
   const grade = $('catalog-grade').value;
   const people = selected ? [selected] : friends;
@@ -448,17 +437,6 @@ for (const button of document.querySelectorAll('[data-clear-search]')) {
     field.dispatchEvent(new Event('input', {bubbles:true}));
   };
 }
-$('friend-exhibit').onclick = () => {
-  exhibitOpen = !exhibitOpen;
-  if (exhibitOpen) {
-    search.value = '';
-    const grade = $('catalog-grade');
-    grade.value = '';
-    grade.dispatchEvent(new Event('change'));
-  } else {
-    updateFilter();
-  }
-};
 search.oninput = filter.onchange = $('layout').onchange = $('catalog-grade').onchange = updateFilter;
 friendFilterSearch.oninput = refreshFriendFilter;
 friendFilterSearch.onkeydown = event => {
@@ -472,7 +450,6 @@ friendFilterSearch.onkeydown = event => {
   updateFilter();
 };
 initializeGradeButtons('catalog-grade');
-initializeGradeButtons('gallery-grade');
 function updateFriendManagement() {
   const friend = friendSelect.value;
   $('new-field').hidden = Boolean(friend);
@@ -737,7 +714,6 @@ window.addEventListener('storage', event => {
 window.addEventListener('load', () => {
   if (renderCatalogCards) return;
   $('flower-stats').setAttribute('aria-busy','false');
-  $('gallery-count').textContent = '花卡尚未顯示，可先到「花種收藏」查詢。';
 });
 
 let adminToken = '';
@@ -973,8 +949,8 @@ async function publishRecords(extra = [], edit) {
         throw new Error('無法讀取 GitHub 資料，請確認權杖和 repo 權限。');
       }
       const replacedFriends = new Set(remote.replacedFriends);
-      let records = edit?.cardName || edit?.mergeStockCorrections
-        ? remote.records : effectiveRecords(remote, readRecords(), extra);
+      const metadataOnly = !edit?.oldName && (edit?.cardName || edit?.mergeStockCorrections);
+      let records = metadataOnly ? remote.records : effectiveRecords(remote, readRecords(), extra);
       const flowerRenames = edit?.oldName ? applyFlowerRename(remote, records, edit) : remote.flowerRenames;
       if (edit?.friend) {
         records = applyFriendEdit(records, replacedFriends,
@@ -1014,34 +990,6 @@ async function publishRecords(extra = [], edit) {
     publishButton.disabled = false;
   }
 }
-
-$('rename-flower-form').onsubmit = async event => {
-  event.preventDefault();
-  if (!adminToken) return;
-  const oldName = canonical($('old-flower-name').value);
-  const newName = exact($('new-flower-name').value);
-  const status = $('rename-flower-status');
-  if (!flowers.has(oldName) || !newName || oldName === newName) {
-    status.textContent = '請輸入現有花名和不同的正確花名。';
-    return;
-  }
-  if (!confirm('確定將共用花冊中的「' + oldName + '」更正為「' + newName + '」？')) return;
-  const button = $('save-flower-name');
-  button.disabled = true;
-  status.textContent = '正在儲存…';
-  try {
-    await publishRecords([], {oldName, newName});
-    search.value = flowerAlias(oldName);
-    load();
-    if (!$('review').hidden) classify();
-    event.target.reset();
-    status.textContent = '已更正為「' + flowerAlias(oldName) + '」，並更新所有好友的持有紀錄。';
-  } catch (error) {
-    status.textContent = error.message || '儲存失敗，請重試。';
-  } finally {
-    button.disabled = false;
-  }
-};
 
 $('publish-shared').onclick = async () => {
   const status = $('shared-admin-status');
