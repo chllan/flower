@@ -48,7 +48,7 @@
     compareFriend.disabled=!rows.children.length;
   });
 
-  function addRow(tile, {candidates=[], confirmed='', sample} = {}, destination=rows) {
+  function addRow(tile, {candidates=[], confirmed='', provisional='', sample} = {}, destination=rows) {
     const row = make('div', undefined, 'stock-row');
     if (sample) rowSamples.set(row,sample);
     const picture = tile ? make('img') : make('span');
@@ -57,8 +57,8 @@
       picture.alt = '倉庫花朵小圖';
     }
     const name = make('input');
-    name.placeholder = candidates.length && !confirmed
-      ? '暫判：'+candidates[0] : '選花名或自行輸入';
+    if (provisional) row.dataset.provisional=provisional;
+    name.placeholder = provisional && !confirmed ? '暫判：'+provisional : '選花名或自行輸入';
     const list = make('datalist');
     list.id = 'stock-names-' + ++rowId;
     list.append(...candidates.map(candidate => new Option(candidate)));
@@ -362,7 +362,8 @@
       (verifiedNames.has(first[0]) && (second?.[1] ?? Infinity)-first[1]>=1.8)) ? first[0] : '';
     const confirmed=remembered || automatic;
     const candidates=[...new Set([remembered,...ranked.map(([name]) => name)].filter(Boolean))].slice(0,10);
-    return {confirmed,candidates,sample};
+    const provisional=!confirmed && first?.[1]<=13 && second?.[1]-first[1]>=1.25 ? first[0] : '';
+    return {confirmed,candidates,provisional,sample};
   }
 
   function readTiles(screen, edge) {
@@ -387,28 +388,45 @@
       if (score<best) {best=score;start=y;}
     }
     const useFrameContrast=best/5>20;
+    function scanline(x,y) {
+      let brightness=0;
+      for (const dx of [66,80,94,108,122]) brightness+=pixels[(y*width+x+dx)*4+1];
+      return brightness/5;
+    }
+
+    function rimContrast(x,y) {
+      const rim=Math.min(scanline(x,y-1),scanline(x,y),scanline(x,y+1));
+      return Math.min(scanline(x,y-3),scanline(x,y+3))-rim;
+    }
+
+    function frameStrength(x,top) {
+      const upper=rimContrast(x,top);
+      if (upper<25) return 0;
+      // A full card has a second rim near its bottom. A clipped row above
+      // can show one rim at the same grid phase without forming a card.
+      let lower=0;
+      for (let offset=108;offset<=115;offset++) lower=Math.max(lower,rimContrast(x,top+offset));
+      return Math.min(upper,lower);
+    }
+
     if (useFrameContrast) {
-      // The thin dark rim stays visible when the interior differs from the
-      // reference screenshot. Confirm the outline across the repeated grid.
-      function scanline(x,y) {
-        let brightness=0;
-        for (const dx of [66,80,94,108,122]) {
-          brightness+=pixels[(y*width+x+dx)*4+1];
-        }
-        return brightness/5;
-      }
-      function rimContrast(x,y) {
-        const rim=Math.min(scanline(x,y-1),scanline(x,y),scanline(x,y+1));
-        return Math.min(scanline(x,y-3),scanline(x,y+3))-rim;
-      }
       let strongest=0;
+      let strongestUpper=0;
+      let fallbackStart=0;
       for (let y=322;y<322+pitch;y++) {
         let supportedRows=0;
         let score=0;
+        let upperRows=0;
+        let upperScore=0;
         for (let top=y;top+114<=1156;top+=pitch) {
-          const strengths=[0,1,2,3,4].map(col => rimContrast(col*pitch,top)).sort((a,b) => a-b);
+          const strengths=[0,1,2,3,4].map(col => frameStrength(col*pitch,top)).sort((a,b) => a-b);
           const typical=strengths[2];
-          if (typical>=30) {
+          const upper=[0,1,2,3,4].map(col => rimContrast(col*pitch,top)).sort((a,b) => a-b)[2];
+          if (upper>=30) {
+            upperRows++;
+            upperScore+=upper;
+          }
+          if (typical>=20) {
             supportedRows++;
             score+=typical;
           }
@@ -417,13 +435,18 @@
           strongest=score;
           start=y;
         }
+        if (upperRows>=3 && upperScore>strongestUpper) {
+          strongestUpper=upperScore;
+          fallbackStart=y;
+        }
       }
-      if (!strongest) throw new Error('找不到鮮花倉庫格子。請上傳遊戲中「倉庫 → 鮮花」的完整直式截圖。');
+      if (!strongest && strongestUpper) start=fallbackStart;
+      if (!strongest && !strongestUpper) throw new Error('找不到鮮花倉庫格子。請上傳遊戲中「倉庫 → 鮮花」的完整直式截圖。');
     }
     const tiles = [];
     const lastRow=start+Math.floor((1156-114-start)/pitch)*pitch;
     for (let y=lastRow; y>=start; y-=pitch) {
-      for (let col=0; col<5; col++) {
+      for (let col=4; col>=0; col--) {
         const x=col*pitch;
         if (!useFrameContrast && edgeDistance(x,y)>38) continue;
         const flower = crop(screen,x+51,y+15,86,79);
@@ -658,7 +681,7 @@
       list.append(item);
     }
     const title='截圖中「'+selected+'」有的花（'+matches.length+' 種）';
-    const withSuggestions=pending.filter(row => row.querySelector('option')).length;
+    const withSuggestions=pending.filter(row => flowers.has(canonical(row.querySelector('input').value || row.dataset.provisional || ''))).length;
     const note=pending.length ? pending.length+' 格待確認，其中 '+withSuggestions+' 格有暫判花名。' : '';
     const summary=note ? [title,note] : [title];
     if (!matches.length) lines.push(pending.length ? '目前還沒有已確認的符合結果。' : '沒有符合的花。');
@@ -697,13 +720,13 @@
           image.alt='';
           item.append(image);
         }
-        const guess=canonical(label.value || row.querySelector('option')?.value || '');
+        const guess=canonical(label.value || row.dataset.provisional || '');
         const guessedFlower=flowers.get(guess);
         const text=make('span',undefined,'stock-match-label');
         text.append(make('strong',guessedFlower ? guess : '花名未辨識'));
         const ownership=guessedFlower?.owners.has(selected) ? ' · 好友花冊有這朵' : '';
         if (guessedFlower) text.append(make('small','暫判'+ownership,'stock-match-detail'));
-        const confirm=make('button',guessedFlower ? '核對' : '填花名','stock-match-edit');
+        const confirm=make('button',guessedFlower || row.querySelector('option') ? '核對' : '填花名','stock-match-edit');
         confirm.type='button';
         confirm.setAttribute('aria-label','確認第 '+(index+1)+' 格花名');
         confirm.onclick=() => editMatch(guessedFlower ? guess : label.value,thumbnail,[row]);
